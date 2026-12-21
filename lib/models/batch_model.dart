@@ -40,6 +40,7 @@ class TimelineStepModel {
 
 class BatchModel {
   final String id; // e.g. BATCH-DL-2026-01
+  final String createdBy;
   final String productId;
   final String productName;
   final String imageUrl;
@@ -58,6 +59,7 @@ class BatchModel {
 
   BatchModel({
     required this.id,
+    this.createdBy = '',
     required this.productId,
     required this.productName,
     this.imageUrl = '',
@@ -78,6 +80,7 @@ class BatchModel {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'createdBy': createdBy,
       'productId': productId,
       'productName': productName,
       'imageUrl': imageUrl,
@@ -99,6 +102,7 @@ class BatchModel {
   factory BatchModel.fromMap(Map<String, dynamic> map) {
     return BatchModel(
       id: map['id'] ?? '',
+      createdBy: map['createdBy'] ?? '',
       productId: map['productId'] ?? '',
       productName: map['productName'] ?? '',
       imageUrl: map['imageUrl'] ?? '',

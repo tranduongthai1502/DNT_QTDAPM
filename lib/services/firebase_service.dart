@@ -2,13 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:firebase_core/firebase_core.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/product_model.dart';
-import '../models/order_model.dart';
 import '../models/batch_model.dart';
 import '../firebase_options.dart';
 import 'mock_data_service.dart';
@@ -23,16 +22,6 @@ class FirebaseService {
         options: DefaultFirebaseOptions.currentPlatform,
       );
       _isInitialized = true;
-      // The demo has no sign-in screen yet. An anonymous Firebase session
-      // gives Storage a verified identity without exposing public write access.
-      if (FirebaseAuth.instance.currentUser == null) {
-        try {
-          await FirebaseAuth.instance.signInAnonymously();
-        } catch (e) {
-          // Firestore can still be used if Anonymous Auth is not enabled yet.
-          if (kDebugMode) print('Anonymous Firebase Auth unavailable: $e');
-        }
-      }
       if (kDebugMode) {
         print('Firebase successfully initialized for project: dnt-q-90cae');
       }
@@ -62,28 +51,14 @@ class FirebaseService {
     }
   }
 
-  static Future<void> syncOrderToFirestore(OrderModel order) async {
-    if (!_isInitialized) return;
-    try {
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(order.id)
-          .set(order.toMap(), SetOptions(merge: true));
-    } catch (e) {
-      if (kDebugMode) print('Firestore write order error: $e');
-    }
-  }
-
   static Future<void> syncBatchToFirestore(BatchModel batch) async {
-    if (!_isInitialized) return;
-    try {
-      await FirebaseFirestore.instance
-          .collection('batches')
-          .doc(batch.id)
-          .set(batch.toMap(), SetOptions(merge: true));
-    } catch (e) {
-      if (kDebugMode) print('Firestore write batch error: $e');
-    }
+    if (!_isInitialized) throw StateError('Firebase chưa sẵn sàng.');
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) throw StateError('Vui lòng đăng nhập lại.');
+    await FirebaseFirestore.instance.collection('batches').doc(batch.id).set({
+      ...batch.toMap(),
+      'createdBy': uid,
+    });
   }
 
   /// Uploads a product image from a local asset or external URL to Firebase Storage.
@@ -171,13 +146,15 @@ class FirebaseService {
     return null;
   }
 
-  /// Pushes all agricultural products, traceability batches, farms, and orders into Cloud Firestore
+  /// Pushes demo products, traceability batches and farms into Cloud Firestore.
   static Future<bool> seedAllDataToFirestore() async {
     if (!_isInitialized) return false;
     try {
       final firestore = FirebaseFirestore.instance;
 
       for (final p in MockDataService.getMockProducts()) {
+        final productRef = firestore.collection('products').doc(p.id);
+        if ((await productRef.get()).exists) continue;
         final imageUrl = await uploadProductImage(
           productId: p.id,
           imageUrl: p.imageUrl,
@@ -186,28 +163,15 @@ class FirebaseService {
         if (imageUrl != null) productData['imageUrl'] = imageUrl;
         productData['imageStoragePath'] = 'products/${p.id}';
         productData['updatedAt'] = FieldValue.serverTimestamp();
-        await firestore
-            .collection('products')
-            .doc(p.id)
-            .set(productData, SetOptions(merge: true));
+        await productRef.set(productData);
       }
       for (final b in MockDataService.getMockBatches()) {
-        await firestore
-            .collection('batches')
-            .doc(b.id)
-            .set(b.toMap(), SetOptions(merge: true));
+        final batchRef = firestore.collection('batches').doc(b.id);
+        if (!(await batchRef.get()).exists) await batchRef.set(b.toMap());
       }
       for (final f in MockDataService.getMockFarms()) {
-        await firestore
-            .collection('farms')
-            .doc(f.id)
-            .set(f.toMap(), SetOptions(merge: true));
-      }
-      for (final o in MockDataService.getMockOrders()) {
-        await firestore
-            .collection('orders')
-            .doc(o.id)
-            .set(o.toMap(), SetOptions(merge: true));
+        final farmRef = firestore.collection('farms').doc(f.id);
+        if (!(await farmRef.get()).exists) await farmRef.set(f.toMap());
       }
       return true;
     } catch (e) {
@@ -216,19 +180,4 @@ class FirebaseService {
     }
   }
 
-  static Future<UserCredential?> signInWithEmail(
-    String email,
-    String password,
-  ) async {
-    if (!_isInitialized) return null;
-    try {
-      return await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-    } catch (e) {
-      if (kDebugMode) print('Firebase Auth sign in error: $e');
-      rethrow;
-    }
-  }
 }

@@ -1,10 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 
-/// Renders product or banner images from local bundled assets, Firebase Storage,
-/// or external URLs, while remapping legacy mismatched Unsplash seed URLs to
-/// verified local agricultural photography.
+/// Renders product or banner images from local bundled assets, data URIs,
+/// Firebase Storage, or external URLs, while remapping legacy mismatched
+/// Unsplash seed URLs to verified local agricultural photography.
 class FreshFarmImage extends StatelessWidget {
   final String imageUrl;
   final String? productId;
@@ -58,8 +61,31 @@ class FreshFarmImage extends StatelessWidget {
     return null;
   }
 
+  Uint8List? _decodeDataUri(String uri) {
+    final commaIndex = uri.indexOf(',');
+    if (commaIndex == -1 || commaIndex >= uri.length - 1) return null;
+    try {
+      return base64Decode(uri.substring(commaIndex + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (imageUrl.startsWith('data:image/')) {
+      final bytes = _decodeDataUri(imageUrl);
+      if (bytes != null) {
+        return Image.memory(
+          bytes,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (_, __, ___) => _fallback(),
+        );
+      }
+    }
+
     final localAsset = resolveLocalAsset(imageUrl, productId: productId);
     if (localAsset != null) {
       return Image.asset(

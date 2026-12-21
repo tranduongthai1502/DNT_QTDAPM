@@ -1,9 +1,4 @@
-enum UserRole {
-  customer,
-  farmer,
-  supplier,
-  admin,
-}
+enum UserRole { customer, farmer, supplier, admin }
 
 extension UserRoleExtension on UserRole {
   String get displayName {
@@ -42,6 +37,9 @@ class UserModel {
   final String? address;
   final String? farmName;
   final String? avatarUrl;
+  final bool emailVerified;
+  final bool accessDisabled;
+  final bool staffApproved;
 
   UserModel({
     required this.id,
@@ -52,6 +50,9 @@ class UserModel {
     this.address,
     this.farmName,
     this.avatarUrl,
+    this.emailVerified = false,
+    this.accessDisabled = false,
+    this.staffApproved = false,
   });
 
   Map<String, dynamic> toMap() {
@@ -64,6 +65,9 @@ class UserModel {
       'address': address,
       'farmName': farmName,
       'avatarUrl': avatarUrl,
+      'emailVerified': emailVerified,
+      'accessDisabled': accessDisabled,
+      'staffApproved': staffApproved,
     };
   }
 
@@ -80,7 +84,9 @@ class UserModel {
       address: map['address'],
       farmName: map['farmName'],
       avatarUrl: map['avatarUrl'],
+      emailVerified: map['emailVerified'] == true,
+      accessDisabled: map['accessDisabled'] == true,
+      staffApproved: map['staffApproved'] == true,
     );
   }
 }
-

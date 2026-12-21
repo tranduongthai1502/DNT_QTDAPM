@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../models/product_model.dart';
 import '../services/mock_data_service.dart';
@@ -37,6 +40,8 @@ class ProductProvider extends ChangeNotifier {
   String _searchQuery = '';
   ProductSortOption _sortOption = ProductSortOption.featured;
   bool _isLoading = false;
+  String? _lastError;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _productsSubscription;
 
   List<ProductModel> get products => _products;
   String get selectedCategory => _selectedCategory;
@@ -45,6 +50,7 @@ class ProductProvider extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   ProductSortOption get sortOption => _sortOption;
   bool get isLoading => _isLoading;
+  String? get lastError => _lastError;
 
   bool get hasActiveFilters =>
       _selectedCategory != 'Tất cả' ||
@@ -60,23 +66,25 @@ class ProductProvider extends ChangeNotifier {
   Future<void> loadProducts() async {
     _isLoading = true;
     notifyListeners();
-
-    // 1. Try loading from Firestore if connected
-    final firestoreProducts = await FirebaseService.getProductsFromFirestore();
-    if (firestoreProducts != null && firestoreProducts.isNotEmpty) {
-      _products = firestoreProducts;
-    } else {
-      // 2. Try loading from Local Storage
-      final cached = await StorageService.getProducts();
-      if (cached != null && cached.isNotEmpty) {
-        _products = cached;
-      } else {
-        // 3. Fallback to rich Mock Data
-        _products = MockDataService.getMockProducts();
-        await StorageService.saveProducts(_products);
-      }
+    if (FirebaseService.isInitialized) {
+      await _productsSubscription?.cancel();
+      _productsSubscription = FirebaseFirestore.instance.collection('products').snapshots().listen(
+        (snapshot) {
+          _products = snapshot.docs.map((doc) => ProductModel.fromMap(doc.data())).toList();
+          _lastError = null;
+          _isLoading = false;
+          notifyListeners();
+        },
+        onError: (Object error) {
+          _lastError = 'Không tải được sản phẩm: $error';
+          _isLoading = false;
+          notifyListeners();
+        },
+      );
+      return;
     }
-
+    final cached = await StorageService.getProducts();
+    _products = cached ?? MockDataService.getMockProducts();
     _isLoading = false;
     notifyListeners();
   }
@@ -186,6 +194,9 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<void> addProduct(ProductModel product) async {
+    if (FirebaseService.isInitialized) {
+      await FirebaseFirestore.instance.collection('products').doc(product.id).set(product.toMap());
+    }
     _products.insert(0, product);
     await StorageService.saveProducts(_products);
     notifyListeners();
@@ -194,6 +205,9 @@ class ProductProvider extends ChangeNotifier {
   Future<void> updateProduct(ProductModel product) async {
     final index = _products.indexWhere((p) => p.id == product.id);
     if (index != -1) {
+      if (FirebaseService.isInitialized) {
+        await FirebaseFirestore.instance.collection('products').doc(product.id).set(product.toMap());
+      }
       _products[index] = product;
       await StorageService.saveProducts(_products);
       notifyListeners();
@@ -201,20 +215,26 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<void> deleteProduct(String id) async {
+    if (FirebaseService.isInitialized) {
+      await FirebaseFirestore.instance.collection('products').doc(id).delete();
+    }
     _products.removeWhere((p) => p.id == id);
     await StorageService.saveProducts(_products);
     notifyListeners();
   }
 
-  void deductStock(String productId, int quantity) {
-    final index = _products.indexWhere((p) => p.id == productId);
-    if (index != -1) {
-      final current = _products[index];
-      final newQty = (current.stockQuantity - quantity).clamp(0, 99999);
-      _products[index] = current.copyWith(stockQuantity: newQty);
-      StorageService.saveProducts(_products);
-      notifyListeners();
-    }
+  Future<void> restockProduct(String productId, int quantity) async {
+    if (quantity <= 0) throw ArgumentError.value(quantity, 'quantity');
+    if (!FirebaseService.isInitialized) throw StateError('Firebase chưa sẵn sàng.');
+    await FirebaseFirestore.instance.collection('products').doc(productId).update({
+      'stockQuantity': FieldValue.increment(quantity),
+    });
+  }
+
+  @override
+  void dispose() {
+    _productsSubscription?.cancel();
+    super.dispose();
   }
 }
 

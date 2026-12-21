@@ -1,9 +1,68 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Open read and write access for development, testing, and initial data seeding
-    match /{document=**} {
-      allow read, write: if true;
+    function signedIn() { return request.auth != null; }
+    function hasRole(role) {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accessDisabled', false) != true
+        && (role != 'admin' && role != 'supplier'
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('staffApproved', false) == true);
+    }
+    function staff() { return hasRole('admin') || hasRole('supplier'); }
+    function canSeeOrder(orderId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && (staff() || (hasRole('customer')
+          && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid));
+    }
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || hasRole('admin'));
+      allow list: if hasRole('admin');
+      allow write: if false;
+    }
+    match /otp_codes/{id} { allow read, write: if false; }
+    match /order_requests/{id} { allow read, write: if false; }
+    match /payment_refs/{id} { allow read, write: if false; }
+    match /products/{id} {
+      allow read: if true;
+      allow create, delete: if hasRole('admin');
+      allow update: if hasRole('admin') || (
+        hasRole('supplier')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQuantity'])
+        && request.resource.data.stockQuantity is int
+        && request.resource.data.stockQuantity >= 0
+      );
+    }
+    match /orders/{id} {
+      allow get, list: if signedIn() && (staff() || (hasRole('customer') && resource.data.userId == request.auth.uid));
+      allow create, update, delete: if false;
+    }
+    match /batches/{id} {
+      allow read: if true;
+      allow create: if hasRole('admin') || (hasRole('farmer') && request.resource.data.createdBy == request.auth.uid);
+      allow update, delete: if hasRole('admin') || (
+        hasRole('farmer') && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == request.auth.uid
+      );
+    }
+    match /farms/{id} {
+      allow read: if true;
+      allow write: if hasRole('admin');
+    }
+    match /chats/{chatId} {
+      allow read, write: if false;
+      match /messages/{messageId} {
+        allow read: if canSeeOrder(chatId);
+        allow create: if canSeeOrder(chatId)
+          && request.resource.data.keys().hasOnly(['text', 'sender', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && ((hasRole('customer') && request.resource.data.sender == 'customer')
+            || (staff() && request.resource.data.sender == 'supplier'));
+        allow update, delete: if false;
+      }
     }
   }
 }

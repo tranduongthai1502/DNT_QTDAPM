@@ -1,27 +1,41 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-
-// Web-only imports — this screen targets Flutter Web
-import 'dart:html' as html;
-import 'dart:ui_web' as ui_web;
 
 import '../../../core/constants/app_colors.dart';
 import '../../../models/order_model.dart';
+import 'leaflet_map_stub.dart' if (dart.library.html) 'leaflet_map_web.dart';
 
 class OrderTrackingScreen extends StatelessWidget {
   final OrderModel order;
   const OrderTrackingScreen({super.key, required this.order});
 
-  static const _warehouse   = LatLng(16.0471, 108.2068);
-  static const _hub         = LatLng(16.0605, 108.2098);
+  static const _warehouse = LatLng(16.0471, 108.2068);
+  static const _hub = LatLng(16.0605, 108.2098);
   static const _destination = LatLng(16.0544, 108.2022);
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('orders')
+          .doc(order.id)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data();
+        return _buildTracking(
+          context,
+          data == null ? order : OrderModel.fromMap(data),
+        );
+      },
+    );
+  }
+
+  Widget _buildTracking(BuildContext context, OrderModel order) {
     final progress = _progressFor(order.status);
-    final driver   = _interpolate(_hub, _destination, progress.clamp(.0, 1.0));
+    final driver = _interpolate(_hub, _destination, progress.clamp(.0, 1.0));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8F4),
@@ -31,6 +45,13 @@ class OrderTrackingScreen extends StatelessWidget {
         children: [
           _OrderHeader(order: order, progress: progress),
           const SizedBox(height: 14),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Bản đồ dưới đây chỉ minh họa hành trình tại Đà Nẵng; hệ thống chưa nhận vị trí trực tiếp từ đơn vị vận chuyển.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+          ),
 
           // ── Map card ──────────────────────────────────────────────────────
           Container(
@@ -48,11 +69,10 @@ class OrderTrackingScreen extends StatelessWidget {
               ],
             ),
             child: _LeafletMap(
-              warehouse:   _warehouse,
-              driver:      driver,
+              warehouse: _warehouse,
+              driver: driver,
               destination: _destination,
-              orderId:     order.id,
-              status:      order.status,
+              orderId: order.id,
             ),
           ),
 
@@ -94,7 +114,9 @@ class OrderTrackingScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${order.deliveryPartner} • ${order.deliveryTrackingCode}',
+                        order.deliveryTrackingCode.isEmpty
+                            ? 'Đơn vị dự kiến: ${order.deliveryPartner}'
+                            : '${order.deliveryPartner} • ${order.deliveryTrackingCode}',
                         style: const TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 11,
@@ -136,28 +158,40 @@ class OrderTrackingScreen extends StatelessWidget {
 
   static double _progressFor(OrderStatus status) {
     switch (status) {
-      case OrderStatus.pending:   return .05;
-      case OrderStatus.confirmed: return .22;
-      case OrderStatus.packing:   return .45;
-      case OrderStatus.shipping:  return .72;
-      case OrderStatus.delivered: return 1;
-      case OrderStatus.cancelled: return 0;
+      case OrderStatus.pending:
+        return .05;
+      case OrderStatus.confirmed:
+        return .22;
+      case OrderStatus.packing:
+        return .45;
+      case OrderStatus.shipping:
+        return .72;
+      case OrderStatus.delivered:
+        return 1;
+      case OrderStatus.cancelled:
+        return 0;
     }
   }
 
   static int _stepIndex(OrderStatus status) {
     switch (status) {
-      case OrderStatus.pending:   return 0;
-      case OrderStatus.confirmed: return 1;
-      case OrderStatus.packing:   return 2;
-      case OrderStatus.shipping:  return 3;
-      case OrderStatus.delivered: return 4;
-      case OrderStatus.cancelled: return 0;
+      case OrderStatus.pending:
+        return 0;
+      case OrderStatus.confirmed:
+        return 1;
+      case OrderStatus.packing:
+        return 2;
+      case OrderStatus.shipping:
+        return 3;
+      case OrderStatus.delivered:
+        return 4;
+      case OrderStatus.cancelled:
+        return 0;
     }
   }
 
   static LatLng _interpolate(LatLng from, LatLng to, double t) => LatLng(
-    from.latitude  + (to.latitude  - from.latitude)  * t,
+    from.latitude + (to.latitude - from.latitude) * t,
     from.longitude + (to.longitude - from.longitude) * t,
   );
 }
@@ -171,14 +205,12 @@ class _LeafletMap extends StatefulWidget {
   final LatLng driver;
   final LatLng destination;
   final String orderId;
-  final OrderStatus status;
 
   const _LeafletMap({
     required this.warehouse,
     required this.driver,
     required this.destination,
     required this.orderId,
-    required this.status,
   });
 
   @override
@@ -186,9 +218,6 @@ class _LeafletMap extends StatefulWidget {
 }
 
 class _LeafletMapState extends State<_LeafletMap> {
-  // Track registered view factories to avoid duplicate registration errors
-  static final _registered = <String>{};
-
   late final String _viewId;
 
   @override
@@ -196,39 +225,20 @@ class _LeafletMapState extends State<_LeafletMap> {
     super.initState();
     // Use orderId + hashCode to get a truly unique viewId per widget instance
     _viewId = 'leaflet-${widget.orderId}-${identityHashCode(this)}';
-
-    if (kIsWeb && !_registered.contains(_viewId)) {
-      _registered.add(_viewId);
-      ui_web.platformViewRegistry.registerViewFactory(
-        _viewId,
-        (int _) {
-          final iframe = html.IFrameElement()
-            ..srcdoc = _buildLeafletHtml()
-            ..style.border = 'none'
-            ..style.width  = '100%'
-            ..style.height = '100%'
-            ..setAttribute('sandbox',
-                'allow-scripts allow-same-origin allow-popups');
-          return iframe;
-        },
-      );
-    }
   }
 
   String _buildLeafletHtml() {
-    final wLat  = widget.warehouse.latitude;
-    final wLng  = widget.warehouse.longitude;
-    final dLat  = widget.driver.latitude;
-    final dLng  = widget.driver.longitude;
+    final wLat = widget.warehouse.latitude;
+    final wLng = widget.warehouse.longitude;
+    final dLat = widget.driver.latitude;
+    final dLng = widget.driver.longitude;
     final dstLat = widget.destination.latitude;
     final dstLng = widget.destination.longitude;
     // Center map between driver and destination
-    final cLat  = (dLat + dstLat) / 2;
-    final cLng  = (dLng + dstLng) / 2;
+    final cLat = (dLat + dstLat) / 2;
+    final cLng = (dLng + dstLng) / 2;
 
-    final driverLabel = widget.status == OrderStatus.delivered
-        ? 'Đã giao thành công'
-        : 'Đang giao hàng';
+    const driverLabel = 'Vị trí xe minh họa';
 
     return '''<!DOCTYPE html>
 <html>
@@ -293,8 +303,8 @@ class _LeafletMapState extends State<_LeafletMap> {
 
   // ── Warehouse ────────────────────────────────────────────────────────
   L.marker([$wLat, $wLng], { icon: mkIcon('📦','#1B5E20') })
-   .addTo(map).bindPopup('<b>Kho FreshFarm</b><br>Điểm xuất phát');
-  L.marker([$wLat, $wLng], { icon: mkLabel('Kho FreshFarm','#1B5E20'), zIndexOffset:-100 })
+   .addTo(map).bindPopup('<b>Kho minh họa</b>');
+  L.marker([$wLat, $wLng], { icon: mkLabel('Kho minh họa','#1B5E20'), zIndexOffset:-100 })
    .addTo(map);
 
   // ── Driver ───────────────────────────────────────────────────────────
@@ -305,8 +315,8 @@ class _LeafletMapState extends State<_LeafletMap> {
 
   // ── Destination ──────────────────────────────────────────────────────
   L.marker([$dstLat, $dstLng], { icon: mkIcon('🏠','#1565C0') })
-   .addTo(map).bindPopup('<b>Địa chỉ nhận hàng</b>');
-  L.marker([$dstLat, $dstLng], { icon: mkLabel('Địa chỉ nhận hàng','#1565C0'), zIndexOffset:-100 })
+   .addTo(map).bindPopup('<b>Địa chỉ minh họa</b>');
+  L.marker([$dstLat, $dstLng], { icon: mkLabel('Địa chỉ minh họa','#1565C0'), zIndexOffset:-100 })
    .addTo(map);
 
   // ── Route polyline ───────────────────────────────────────────────────
@@ -329,11 +339,71 @@ class _LeafletMapState extends State<_LeafletMap> {
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb) {
-      return const Center(
-        child: Text('Bản đồ chỉ hỗ trợ trên nền tảng web.'),
+      return FlutterMap(
+        options: MapOptions(
+          initialCameraFit: CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints([
+              widget.warehouse,
+              widget.driver,
+              widget.destination,
+            ]),
+            padding: const EdgeInsets.all(42),
+          ),
+        ),
+        children: [
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.vku.freshfarm.freshfarm',
+          ),
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: [widget.warehouse, widget.driver, widget.destination],
+                strokeWidth: 4,
+                color: AppColors.primary,
+              ),
+            ],
+          ),
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: widget.warehouse,
+                width: 44,
+                height: 44,
+                child: const Icon(
+                  Icons.warehouse,
+                  color: AppColors.primaryDark,
+                  size: 32,
+                ),
+              ),
+              Marker(
+                point: widget.driver,
+                width: 44,
+                height: 44,
+                child: const Icon(
+                  Icons.local_shipping,
+                  color: AppColors.warning,
+                  size: 32,
+                ),
+              ),
+              Marker(
+                point: widget.destination,
+                width: 44,
+                height: 44,
+                child: const Icon(Icons.home, color: Colors.blue, size: 32),
+              ),
+            ],
+          ),
+          const RichAttributionWidget(
+            attributions: [TextSourceAttribution('OpenStreetMap contributors')],
+          ),
+        ],
       );
     }
-    return HtmlElementView(viewType: _viewId);
+    return buildPlatformLeafletMap(
+      viewId: _viewId,
+      htmlContent: _buildLeafletHtml(),
+    );
   }
 }
 
@@ -383,7 +453,7 @@ class _OrderHeader extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '${(progress * 100).round()}% hành trình hoàn tất',
+          'Tiến độ xử lý: ${(progress * 100).round()}%',
           style: const TextStyle(
             color: Colors.white,
             fontSize: 11,
@@ -466,9 +536,7 @@ class _TimelineStep extends StatelessWidget {
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(
-                  color: active
-                      ? AppColors.primary
-                      : const Color(0xFFE5E9E3),
+                  color: active ? AppColors.primary : const Color(0xFFE5E9E3),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -481,9 +549,7 @@ class _TimelineStep extends StatelessWidget {
                 Expanded(
                   child: Container(
                     width: 2,
-                    color: active
-                        ? AppColors.primary
-                        : const Color(0xFFE5E9E3),
+                    color: active ? AppColors.primary : const Color(0xFFE5E9E3),
                   ),
                 ),
             ],
@@ -499,11 +565,8 @@ class _TimelineStep extends StatelessWidget {
                 Text(
                   step.title,
                   style: TextStyle(
-                    fontWeight:
-                        current ? FontWeight.w800 : FontWeight.w600,
-                    color: active
-                        ? AppColors.textPrimary
-                        : AppColors.textMuted,
+                    fontWeight: current ? FontWeight.w800 : FontWeight.w600,
+                    color: active ? AppColors.textPrimary : AppColors.textMuted,
                   ),
                 ),
                 const SizedBox(height: 3),

@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../models/order_model.dart';
 import '../../../models/product_model.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/product_provider.dart';
 import '../../../providers/order_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../widgets/role_selector_bar.dart';
 import '../../widgets/status_badge.dart';
+import '../customer/supplier_chat_screen.dart';
 
 class SupplierInventoryScreen extends StatefulWidget {
   const SupplierInventoryScreen({super.key});
 
   @override
-  State<SupplierInventoryScreen> createState() => _SupplierInventoryScreenState();
+  State<SupplierInventoryScreen> createState() =>
+      _SupplierInventoryScreenState();
 }
 
-class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with SingleTickerProviderStateMixin {
+class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _inventorySearchQuery = '';
   OrderStatus? _selectedOrderStatusFilter;
@@ -39,12 +43,23 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
     final orderProv = Provider.of<OrderProvider>(context);
 
     final activeOrders = orderProv.orders
-        .where((o) => o.status != OrderStatus.delivered && o.status != OrderStatus.cancelled)
+        .where(
+          (o) =>
+              o.status != OrderStatus.delivered &&
+              o.status != OrderStatus.cancelled,
+        )
         .toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kho Hàng & Phân Phối (NCC)'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout_rounded),
+            tooltip: 'Đăng xuất',
+            onPressed: () => context.read<AuthProvider>().signOut(),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: AppColors.accent,
@@ -66,9 +81,6 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
       ),
       body: Column(
         children: [
-          // Role selector bar
-          const RoleSelectorBar(),
-
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -98,7 +110,9 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
           p.farmName.toLowerCase().contains(q);
     }).toList();
 
-    final lowStockCount = prodProv.products.where((p) => p.stockQuantity < 45).length;
+    final lowStockCount = prodProv.products
+        .where((p) => p.stockQuantity < 45)
+        .length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(12),
@@ -125,19 +139,29 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                         SizedBox(width: 8),
                         Text(
                           'Kho lạnh Trung tâm Đà Nẵng (VKU Logistics)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFE1F5FE),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Text(
                         'Chuẩn 18°C',
-                        style: TextStyle(color: Color(0xFF0288D1), fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: Color(0xFF0288D1),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -146,11 +170,20 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                 Row(
                   children: [
                     Expanded(
-                      child: _statItem('Tổng loại hàng', '${prodProv.products.length}', AppColors.primary),
+                      child: _statItem(
+                        'Tổng loại hàng',
+                        '${prodProv.products.length}',
+                        AppColors.primary,
+                      ),
                     ),
                     Expanded(
-                      child: _statItem('Cảnh báo tồn kho ít', '$lowStockCount mặt hàng',
-                          lowStockCount > 0 ? AppColors.warning : AppColors.success),
+                      child: _statItem(
+                        'Cảnh báo tồn kho ít',
+                        '$lowStockCount mặt hàng',
+                        lowStockCount > 0
+                            ? AppColors.warning
+                            : AppColors.success,
+                      ),
                     ),
                   ],
                 ),
@@ -172,7 +205,10 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: AppColors.border),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
             ),
           ),
 
@@ -211,7 +247,10 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                             width: 55,
                             height: 55,
                             color: AppColors.surfaceVariant,
-                            child: const Icon(Icons.eco, color: AppColors.primary),
+                            child: const Icon(
+                              Icons.eco,
+                              color: AppColors.primary,
+                            ),
                           ),
                         ),
                       ),
@@ -222,40 +261,60 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                           children: [
                             Text(
                               p.name,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
                               'Lô: ${p.batchId} • ${p.farmName}',
-                              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textMuted,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Row(
                               children: [
-                                Text(
+                                const Text(
                                   'Tồn kho: ',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
                                 ),
                                 Text(
                                   '${p.stockQuantity} ${p.unit}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: isLowStock ? AppColors.warning : AppColors.success,
+                                    color: isLowStock
+                                        ? AppColors.warning
+                                        : AppColors.success,
                                   ),
                                 ),
                                 if (isLowStock) ...[
                                   const SizedBox(width: 6),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.warning.withOpacity(0.15),
+                                      color: AppColors.warning.withOpacity(
+                                        0.15,
+                                      ),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: const Text(
                                       'Sắp hết',
-                                      style: TextStyle(fontSize: 9.5, color: AppColors.warning, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        color: AppColors.warning,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -267,8 +326,12 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                       // Quick Restock Button
                       IconButton(
                         tooltip: 'Nhập thêm hàng',
-                        icon: const Icon(Icons.add_box_outlined, color: AppColors.primary),
-                        onPressed: () => _showRestockDialog(context, prodProv, p),
+                        icon: const Icon(
+                          Icons.add_box_outlined,
+                          color: AppColors.primary,
+                        ),
+                        onPressed: () =>
+                            _showRestockDialog(context, prodProv, p),
                       ),
                     ],
                   ),
@@ -304,7 +367,8 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                 FilterChip(
                   label: const Text('Tất cả'),
                   selected: _selectedOrderStatusFilter == null,
-                  onSelected: (_) => setState(() => _selectedOrderStatusFilter = null),
+                  onSelected: (_) =>
+                      setState(() => _selectedOrderStatusFilter = null),
                 ),
                 const SizedBox(width: 6),
                 ...OrderStatus.values.map((status) {
@@ -313,7 +377,9 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                     child: FilterChip(
                       label: Text(status.displayName),
                       selected: _selectedOrderStatusFilter == status,
-                      onSelected: (sel) => setState(() => _selectedOrderStatusFilter = sel ? status : null),
+                      onSelected: (sel) => setState(
+                        () => _selectedOrderStatusFilter = sel ? status : null,
+                      ),
                     ),
                   );
                 }),
@@ -333,7 +399,9 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
 
               return Card(
                 margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -344,7 +412,11 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                         children: [
                           Text(
                             order.id,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'monospace', fontSize: 13),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'monospace',
+                              fontSize: 13,
+                            ),
                           ),
                           StatusBadge(status: order.status),
                         ],
@@ -352,18 +424,43 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                       const SizedBox(height: 6),
                       Text(
                         'Khách: ${order.userName} (${order.userPhone})',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       Text(
                         'Đ/C: ${order.shippingAddress}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 6),
                       Text(
                         '${order.items.length} món • Tổng: ${CurrencyFormatter.format(order.finalAmount)}',
-                        style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (order.note.isNotEmpty)
+                        Text(
+                          'Ghi chú: ${order.note}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SupplierChatScreen(order: order),
+                          ),
+                        ),
+                        icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                        label: const Text('Trả lời khách hàng'),
                       ),
                       const Divider(height: 16, color: AppColors.divider),
                       // State Machine Advancement Button
@@ -375,27 +472,48 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Đối tác: ${order.deliveryPartner}',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                  'Đơn vị dự kiến: ${order.deliveryPartner}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textMuted,
+                                  ),
                                 ),
-                                Text(
-                                  'Mã vận đơn: ${order.deliveryTrackingCode}',
-                                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF0288D1), fontWeight: FontWeight.w600),
-                                ),
+                                if (order.deliveryTrackingCode.isNotEmpty)
+                                  Text(
+                                    'Mã vận đơn: ${order.deliveryTrackingCode}',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF0288D1),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
                           if (nextState != null)
                             ElevatedButton.icon(
-                              onPressed: () {
-                                orderProv.advanceOrderStatus(order.id);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Đơn ${order.id} chuyển sang: ${nextState.displayName}'),
-                                    backgroundColor: AppColors.primary,
-                                    duration: const Duration(seconds: 1),
-                                  ),
-                                );
+                              onPressed: () async {
+                                try {
+                                  await orderProv.advanceOrderStatus(order.id);
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Đơn ${order.id} chuyển sang: ${nextState.displayName}',
+                                      ),
+                                      backgroundColor: AppColors.primary,
+                                    ),
+                                  );
+                                } catch (error) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('$error'),
+                                        backgroundColor: AppColors.error,
+                                      ),
+                                    );
+                                  }
+                                }
                               },
                               icon: const Icon(Icons.arrow_forward, size: 14),
                               label: Text(
@@ -403,7 +521,10 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                                 style: const TextStyle(fontSize: 11),
                               ),
                               style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
                                 visualDensity: VisualDensity.compact,
                                 backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
@@ -412,7 +533,11 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
                           else
                             const Text(
                               'Đơn đã hoàn tất',
-                              style: TextStyle(fontSize: 11, color: AppColors.success, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.success,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                         ],
                       ),
@@ -428,19 +553,31 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
     );
   }
 
-  void _showRestockDialog(BuildContext context, ProductProvider prodProv, ProductModel product) {
+  void _showRestockDialog(
+    BuildContext context,
+    ProductProvider prodProv,
+    ProductModel product,
+  ) {
     final qtyCtrl = TextEditingController(text: '50');
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Nhập kho thêm ${product.name}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        title: Text(
+          'Nhập kho thêm ${product.name}',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Số lượng tồn hiện tại: ${product.stockQuantity} ${product.unit}',
-                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            Text(
+              'Số lượng tồn hiện tại: ${product.stockQuantity} ${product.unit}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: qtyCtrl,
@@ -453,20 +590,36 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final added = int.tryParse(qtyCtrl.text) ?? 0;
               if (added > 0) {
-                final updated = product.copyWith(stockQuantity: product.stockQuantity + added);
-                prodProv.updateProduct(updated);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Đã nhập thêm $added ${product.unit} cho ${product.name}!'),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
+                try {
+                  await prodProv.restockProduct(product.id, added);
+                  if (!ctx.mounted || !context.mounted) return;
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Đã nhập thêm $added ${product.unit} cho ${product.name}!',
+                      ),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('$error'),
+                        backgroundColor: AppColors.error,
+                      ),
+                    );
+                  }
+                }
               }
             },
             child: const Text('Xác nhận nhập kho'),
@@ -480,9 +633,19 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> with 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
         const SizedBox(height: 2),
-        Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color)),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
       ],
     );
   }

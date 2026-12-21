@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/vietqr_generator.dart';
@@ -18,14 +18,9 @@ class VietQRDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final qrPayload = VietQRGenerator.getPayloadString(
-      amount: amount,
-      orderId: orderId,
-    );
-    final vietQrImgUrl = VietQRGenerator.getQuickImageUrl(
-      amount: amount,
-      orderId: orderId,
-    );
+    final vietQrImgUrl = VietQRGenerator.isConfigured
+        ? VietQRGenerator.getQuickImageUrl(amount: amount, orderId: orderId)
+        : null;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -47,7 +42,11 @@ class VietQRDialog extends StatelessWidget {
                           color: AppColors.primaryLight.withOpacity(0.15),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.qr_code_2, color: AppColors.primary, size: 24),
+                        child: const Icon(
+                          Icons.qr_code_2,
+                          color: AppColors.primary,
+                          size: 24,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       const Text(
@@ -69,7 +68,10 @@ class VietQRDialog extends StatelessWidget {
               const SizedBox(height: 12),
               // Bank Header Card
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF003B73), // MBBank Navy
                   borderRadius: BorderRadius.circular(12),
@@ -77,19 +79,21 @@ class VietQRDialog extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'NGÂN HÀNG QUÂN ĐỘI (MB)',
-                          style: TextStyle(
+                          VietQRGenerator.isConfigured
+                              ? 'NGÂN HÀNG ${VietQRGenerator.bankId}'
+                              : 'CHƯA CẤU HÌNH NGÂN HÀNG',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        Text(
-                          'STK: 098765432123',
+                        const Text(
+                          'STK: ${VietQRGenerator.accountNumber}',
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 13,
@@ -99,7 +103,10 @@ class VietQRDialog extends StatelessWidget {
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(6),
@@ -117,13 +124,17 @@ class VietQRDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              // QR Display Box with dual fallback: Image API + QrImageView
+              // QR is provided by VietQR. Do not show a locally constructed,
+              // unverified payment payload when the image service is unavailable.
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.primary.withOpacity(0.3), width: 1.5),
+                  border: Border.all(
+                    color: AppColors.primary.withOpacity(0.3),
+                    width: 1.5,
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.06),
@@ -137,32 +148,33 @@ class VietQRDialog extends StatelessWidget {
                     SizedBox(
                       width: 190,
                       height: 190,
-                      child: Image.network(
-                        vietQrImgUrl,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) {
-                          // Fallback to local offline QrImageView
-                          return QrImageView(
-                            data: qrPayload,
-                            version: QrVersions.auto,
-                            size: 190.0,
-                            eyeStyle: const QrEyeStyle(
-                              eyeShape: QrEyeShape.square,
-                              color: AppColors.primaryDark,
+                      child: vietQrImgUrl == null
+                          ? const Center(
+                              child: Text(
+                                'Chưa cấu hình tài khoản nhận VietQR.',
+                              ),
+                            )
+                          : Image.network(
+                              vietQrImgUrl,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) {
+                                return const Center(
+                                  child: Text(
+                                    'Không tải được VietQR. Vui lòng kiểm tra mạng và thử lại.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                );
+                              },
                             ),
-                            dataModuleStyle: const QrDataModuleStyle(
-                              dataModuleShape: QrDataModuleShape.square,
-                              color: AppColors.primaryDark,
-                            ),
-                          );
-                        },
-                      ),
                     ),
                     const SizedBox(height: 6),
                     const Text(
                       'Quét bằng App Ngân hàng bất kỳ (Vietcombank, MB, BIDV, Techcom...)',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -180,7 +192,13 @@ class VietQRDialog extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Số tiền thanh toán:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                        const Text(
+                          'Số tiền thanh toán:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                         Text(
                           CurrencyFormatter.format(amount),
                           style: const TextStyle(
@@ -195,10 +213,19 @@ class VietQRDialog extends StatelessWidget {
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Chủ tài khoản:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                         Text(
-                          'FRESHFARM CORP',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          'Chủ tài khoản:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          VietQRGenerator.accountName,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
@@ -206,7 +233,13 @@ class VietQRDialog extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Nội dung chuyển tiền:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                        const Text(
+                          'Nội dung chuyển tiền:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                         Text(
                           'FF $orderId',
                           style: const TextStyle(
@@ -221,6 +254,12 @@ class VietQRDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
+              const Text(
+                'Đơn hàng chỉ được đánh dấu đã thanh toán sau khi quản trị viên đối chiếu giao dịch ngân hàng.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 10),
               // Confirm Action Button
               SizedBox(
                 width: double.infinity,
@@ -230,7 +269,7 @@ class VietQRDialog extends StatelessWidget {
                     onPaymentConfirmed();
                   },
                   icon: const Icon(Icons.check_circle, size: 18),
-                  label: const Text('Mô phỏng: Đã chuyển tiền thành công'),
+                  label: const Text('Xem đơn hàng đang chờ đối soát'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     padding: const EdgeInsets.symmetric(vertical: 13),

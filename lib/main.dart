@@ -8,10 +8,12 @@ import 'providers/cart_provider.dart';
 import 'providers/order_provider.dart';
 import 'providers/traceability_provider.dart';
 import 'services/firebase_service.dart';
+import 'views/screens/admin/admin_dashboard_screen.dart';
+import 'views/screens/auth/login_screen.dart';
+import 'views/screens/auth/otp_verification_screen.dart';
 import 'views/screens/customer/customer_home_screen.dart';
 import 'views/screens/farmer/farmer_dashboard_screen.dart';
 import 'views/screens/supplier/supplier_inventory_screen.dart';
-import 'views/screens/admin/admin_dashboard_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +34,14 @@ class FreshFarmApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ProductProvider()),
         ChangeNotifierProvider(create: (_) => CartProvider()),
-        ChangeNotifierProvider(create: (_) => OrderProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, OrderProvider>(
+          create: (_) => OrderProvider(),
+          update: (_, auth, orders) {
+            final provider = orders ?? OrderProvider();
+            provider.bindUser(auth.currentUser?.id, auth.currentUser?.role.name);
+            return provider;
+          },
+        ),
         ChangeNotifierProvider(create: (_) => TraceabilityProvider()),
       ],
       child: MaterialApp(
@@ -52,16 +61,36 @@ class RoleBasedMainScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
 
-    // Dynamic screen switching based on active actor/role
-    switch (auth.activeRole) {
-      case UserRole.customer:
-        return const CustomerHomeScreen();
-      case UserRole.farmer:
-        return const FarmerDashboardScreen();
-      case UserRole.supplier:
-        return const SupplierInventoryScreen();
-      case UserRole.admin:
-        return const AdminDashboardScreen();
+    switch (auth.status) {
+      case AuthStatus.loading:
+        return const Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 12),
+                Text('Đang kiểm tra phiên đăng nhập...'),
+              ],
+            ),
+          ),
+        );
+      case AuthStatus.signedOut:
+        return const LoginScreen();
+      case AuthStatus.verifying:
+        return const OtpVerificationScreen();
+      case AuthStatus.signedIn:
+        // Dynamic screen switching based on authenticated user's role
+        switch (auth.activeRole) {
+          case UserRole.customer:
+            return const CustomerHomeScreen();
+          case UserRole.farmer:
+            return const FarmerDashboardScreen();
+          case UserRole.supplier:
+            return const SupplierInventoryScreen();
+          case UserRole.admin:
+            return const AdminDashboardScreen();
+        }
     }
   }
 }

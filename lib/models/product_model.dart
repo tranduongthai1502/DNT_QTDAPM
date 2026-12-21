@@ -26,8 +26,8 @@ class ProductModel {
     required this.unit,
     required this.imageUrl,
     required this.description,
-    this.rating = 4.8,
-    this.reviewCount = 42,
+    this.rating = 0,
+    this.reviewCount = 0,
     required this.farmId,
     required this.farmName,
     required this.region,
@@ -69,14 +69,14 @@ class ProductModel {
       unit: map['unit'] ?? 'kg',
       imageUrl: map['imageUrl'] ?? '',
       description: map['description'] ?? '',
-      rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
+      rating: (map['rating'] as num?)?.toDouble() ?? 0,
       reviewCount: (map['reviewCount'] as num?)?.toInt() ?? 0,
       farmId: map['farmId'] ?? '',
       farmName: map['farmName'] ?? '',
       region: map['region'] ?? '',
-      certification: map['certification'] ?? 'VietGAP',
+      certification: map['certification'] ?? '',
       batchId: map['batchId'] ?? '',
-      stockQuantity: (map['stockQuantity'] as num?)?.toInt() ?? 100,
+      stockQuantity: (map['stockQuantity'] as num?)?.toInt() ?? 0,
       isFeatured: map['isFeatured'] ?? false,
     );
   }
@@ -121,4 +121,3 @@ class ProductModel {
     );
   }
 }
-

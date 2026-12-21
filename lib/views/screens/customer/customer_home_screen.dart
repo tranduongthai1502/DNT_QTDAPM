@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,13 +8,13 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../models/farm_model.dart';
 import '../../../models/order_model.dart';
-import '../../../models/user_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/order_provider.dart';
 import '../../../providers/product_provider.dart';
 import '../../../providers/traceability_provider.dart';
 import '../../../services/mock_data_service.dart';
+import '../../../services/firebase_service.dart';
 import '../../widgets/product_card.dart';
 import 'cart_screen.dart';
 import 'order_history_screen.dart';
@@ -30,10 +33,32 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   final GlobalKey _catalogKey = GlobalKey();
   final GlobalKey _farmsKey = GlobalKey();
   final GlobalKey _flowKey = GlobalKey();
-  final List<FarmModel> _farms = MockDataService.getMockFarms();
+  List<FarmModel> _farms = [];
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _farmsSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    if (FirebaseService.isInitialized) {
+      _farmsSubscription = FirebaseFirestore.instance
+          .collection('farms')
+          .snapshots()
+          .listen((snapshot) {
+            if (!mounted) return;
+            setState(
+              () => _farms = snapshot.docs
+                  .map((doc) => FarmModel.fromMap(doc.data()))
+                  .toList(),
+            );
+          });
+    } else {
+      _farms = MockDataService.getMockFarms();
+    }
+  }
 
   @override
   void dispose() {
+    _farmsSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -82,7 +107,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       appBar: _buildHeader(
         context: context,
         cart: cart,
-        auth: auth,
         activeOrderCount: activeOrderCount,
         width: width,
       ),
@@ -230,7 +254,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   PreferredSizeWidget _buildHeader({
     required BuildContext context,
     required CartProvider cart,
-    required AuthProvider auth,
     required int activeOrderCount,
     required double width,
   }) {
@@ -323,51 +346,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         ],
       ),
       actions: [
-        if (!isCompact)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: InkWell(
-              onTap: () => _showRolePicker(context, auth),
-              borderRadius: BorderRadius.circular(24),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: AppColors.primary.withOpacity(0.25),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _roleIcon(auth.activeRole),
-                      size: 15,
-                      color: AppColors.primaryDark,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      auth.activeRole.shortTag,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: AppColors.primaryDark,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         // Order history quick pill/button
         Padding(
           padding: const EdgeInsets.only(right: 6),
@@ -622,15 +600,23 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
             const Divider(height: 20),
             ListTile(
-              leading: const Icon(
-                Icons.switch_account_rounded,
-                color: AppColors.primary,
+              leading: const Icon(Icons.logout_rounded, color: AppColors.error),
+              title: const Text(
+                'Đăng xuất',
+                style: TextStyle(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              title: const Text('Đổi vai trò hệ thống'),
-              subtitle: const Text('Khách hàng • Nông hộ • Kho vận • Admin'),
+              subtitle: Text(
+                user?.email ?? 'Thoát phiên làm việc hiện tại',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5),
+              ),
               onTap: () {
                 Navigator.pop(context);
-                _showRolePicker(context, auth);
+                auth.signOut();
               },
             ),
             const Spacer(),
@@ -680,103 +666,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       messenger.showSnackBar(
         const SnackBar(content: Text('Không tìm thấy thông tin lô hàng')),
       );
-    }
-  }
-
-  void _showRolePicker(BuildContext context, AuthProvider auth) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Chuyển vai trò trải nghiệm',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Kiểm tra nhanh 4 góc nhìn nghiệp vụ trong hệ thống FreshFarm.',
-                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              ...UserRole.values.map(
-                (role) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: role == auth.activeRole
-                          ? AppColors.surfaceVariant
-                          : AppColors.background,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      _roleIcon(role),
-                      color: role == auth.activeRole
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
-                    ),
-                  ),
-                  title: Text(
-                    role.displayName,
-                    style: TextStyle(
-                      fontWeight: role == auth.activeRole
-                          ? FontWeight.w800
-                          : FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    _roleSubtitle(role),
-                    style: const TextStyle(fontSize: 11.5),
-                  ),
-                  trailing: role == auth.activeRole
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: AppColors.primary,
-                        )
-                      : null,
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    auth.switchRole(role);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  IconData _roleIcon(UserRole role) {
-    switch (role) {
-      case UserRole.customer:
-        return Icons.shopping_basket_outlined;
-      case UserRole.farmer:
-        return Icons.agriculture_rounded;
-      case UserRole.supplier:
-        return Icons.warehouse_outlined;
-      case UserRole.admin:
-        return Icons.admin_panel_settings_outlined;
-    }
-  }
-
-  String _roleSubtitle(UserRole role) {
-    switch (role) {
-      case UserRole.customer:
-        return 'Mua sắm nông sản, quét QR, thanh toán VietQR & theo dõi đơn';
-      case UserRole.farmer:
-        return 'Quản lý trang trại, tạo lô hàng & sinh tem QR';
-      case UserRole.supplier:
-        return 'Quản lý tồn kho FIFO & điều phối vận chuyển';
-      case UserRole.admin:
-        return 'Dashboard doanh thu TMĐT & Quản trị dự án EVM';
     }
   }
 }
@@ -964,10 +853,7 @@ class _InlineSearchField extends StatelessWidget {
   final TextEditingController controller;
   final ProductProvider products;
 
-  const _InlineSearchField({
-    required this.controller,
-    required this.products,
-  });
+  const _InlineSearchField({required this.controller, required this.products});
 
   @override
   Widget build(BuildContext context) => TextField(
@@ -1326,7 +1212,7 @@ class _TrustStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = const [
+    const items = [
       (
         icon: Icons.verified_user_rounded,
         title: 'Chuẩn VietGAP & GlobalGAP',
@@ -1482,7 +1368,10 @@ class _SectionHeading extends StatelessWidget {
             onPressed: onAction,
             icon: Text(
               action!,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             label: const Icon(Icons.arrow_forward_rounded, size: 15),
           ),
@@ -1543,7 +1432,8 @@ class _CategoryShowcase extends StatelessWidget {
         subtitle: '$featuredCount nông sản nổi bật chuẩn GAP',
         icon: Icons.workspace_premium_rounded,
         tint: const Color(0xFFE8F1FB),
-        selected: products.sortOption == ProductSortOption.ratingDesc &&
+        selected:
+            products.sortOption == ProductSortOption.ratingDesc &&
             products.selectedCategory == 'Tất cả',
         onTap: onSelectGapSpecial,
       ),
@@ -1564,7 +1454,8 @@ class _CategoryShowcase extends StatelessWidget {
             builder: (context, constraints) {
               final cols = constraints.maxWidth >= 900 ? 4 : 2;
               const gap = 12.0;
-              final itemWidth = (constraints.maxWidth - (gap * (cols - 1))) / cols;
+              final itemWidth =
+                  (constraints.maxWidth - (gap * (cols - 1))) / cols;
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
@@ -1759,10 +1650,7 @@ class _TraceabilityShowcaseBanner extends StatelessWidget {
       child: isWide
           ? Row(
               children: [
-                Expanded(
-                  flex: 6,
-                  child: _content(sampleBatches),
-                ),
+                Expanded(flex: 6, child: _content(sampleBatches)),
                 const SizedBox(width: 24),
                 ElevatedButton.icon(
                   onPressed: onOpenScanner,
@@ -2180,7 +2068,8 @@ class _PartnerFarmsSection extends StatelessWidget {
                   ? 2
                   : 1;
               const gap = 14.0;
-              final itemWidth = (constraints.maxWidth - (gap * (cols - 1))) / cols;
+              final itemWidth =
+                  (constraints.maxWidth - (gap * (cols - 1))) / cols;
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
@@ -2319,7 +2208,7 @@ class _CustomerFlowSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = const [
+    const steps = [
       (
         num: '01',
         title: 'Chọn nông sản & Lọc chuẩn',
@@ -2378,10 +2267,7 @@ class _CustomerFlowSection extends StatelessWidget {
                   SizedBox(height: 4),
                   Text(
                     'Luồng mua hàng minh bạch 4 bước',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                    ),
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
                   ),
                 ],
               ),
@@ -2409,7 +2295,8 @@ class _CustomerFlowSection extends StatelessWidget {
                   ? 2
                   : 1;
               const gap = 14.0;
-              final itemWidth = (constraints.maxWidth - (gap * (cols - 1))) / cols;
+              final itemWidth =
+                  (constraints.maxWidth - (gap * (cols - 1))) / cols;
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
@@ -2556,7 +2443,9 @@ class _StoreFooter extends StatelessWidget {
                 ),
                 TextButton(
                   onPressed: onOpenOrders,
-                  style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.accent,
+                  ),
                   child: const Text('Đơn hàng của tôi'),
                 ),
               ],
@@ -2572,10 +2461,7 @@ class _FloatingMiniCartBar extends StatelessWidget {
   final CartProvider cart;
   final VoidCallback onOpenCart;
 
-  const _FloatingMiniCartBar({
-    required this.cart,
-    required this.onOpenCart,
-  });
+  const _FloatingMiniCartBar({required this.cart, required this.onOpenCart});
 
   @override
   Widget build(BuildContext context) {

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
 import '../../../providers/traceability_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../widgets/role_selector_bar.dart';
+import '../../widgets/freshfarm_image.dart';
 import '../customer/traceability_screen.dart';
 import 'create_batch_screen.dart';
 
@@ -16,6 +17,13 @@ class FarmerDashboardScreen extends StatelessWidget {
     final traceProv = Provider.of<TraceabilityProvider>(context);
     final auth = Provider.of<AuthProvider>(context);
     final user = auth.currentUser;
+    final myBatches = traceProv.batches
+        .where((batch) => batch.createdBy == user?.id)
+        .toList();
+    final totalYield = myBatches.fold<int>(
+      0,
+      (sum, batch) => sum + batch.totalYieldKg,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -30,23 +38,28 @@ class FarmerDashboardScreen extends StatelessWidget {
               );
             },
           ),
+          IconButton(
+            icon: const Icon(Icons.logout_rounded),
+            tooltip: 'Đăng xuất',
+            onPressed: () => auth.signOut(),
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const CreateBatchScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const CreateBatchScreen()));
         },
         backgroundColor: AppColors.primary,
         icon: const Icon(Icons.qr_code_2, color: Colors.white),
-        label: const Text('Tạo lô hàng & Sinh mã QR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text(
+          'Tạo lô hàng & Sinh mã QR',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
       ),
       body: Column(
         children: [
-          // Role switcher bar
-          const RoleSelectorBar(),
-
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(14),
@@ -82,7 +95,11 @@ class FarmerDashboardScreen extends StatelessWidget {
                                 color: Colors.white,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.agriculture, color: AppColors.primary, size: 28),
+                              child: const Icon(
+                                Icons.agriculture,
+                                color: AppColors.primary,
+                                size: 28,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -90,7 +107,9 @@ class FarmerDashboardScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    user?.farmName ?? 'Nông trại Sinh học Hướng Dương Đà Lạt',
+                                    user?.farmName?.isNotEmpty == true
+                                        ? user!.farmName!
+                                        : 'Chưa khai báo nông trại',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
@@ -98,8 +117,11 @@ class FarmerDashboardScreen extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'Chủ nông hộ: ${user?.name ?? "Nguyễn Văn Nông"}',
-                                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                    'Chủ nông hộ: ${user?.name ?? ""}',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -112,10 +134,8 @@ class FarmerDashboardScreen extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _farmStat('Quy mô', '3.5 ha'),
-                            _farmStat('Chứng nhận', 'VietGAP'),
-                            _farmStat('Giấy phép', '0891/TT-2026'),
-                            _farmStat('Mùa vụ', 'Vụ Đông 2026'),
+                            _farmStat('Số lô đã tạo', '${myBatches.length}'),
+                            _farmStat('Sản lượng khai báo', '$totalYield kg'),
                           ],
                         ),
                       ],
@@ -137,15 +157,18 @@ class FarmerDashboardScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${traceProv.batches.length} lô hàng',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                        '${myBatches.length} lô hàng',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
 
                   // Batches List
-                  ...traceProv.batches.map((batch) {
+                  ...myBatches.map((batch) {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
                       shape: RoundedRectangleBorder(
@@ -159,6 +182,18 @@ class FarmerDashboardScreen extends StatelessWidget {
                           children: [
                             Row(
                               children: [
+                                // Product Thumbnail
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: FreshFarmImage(
+                                    imageUrl: batch.imageUrl,
+                                    productId: batch.productId,
+                                    width: 60,
+                                    height: 60,
+                                    fallbackIconSize: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
                                 // QR Thumbnail
                                 Container(
                                   padding: const EdgeInsets.all(4),
@@ -170,17 +205,21 @@ class FarmerDashboardScreen extends StatelessWidget {
                                   child: QrImageView(
                                     data: 'FRESHFARM-TRACE:${batch.id}',
                                     version: QrVersions.auto,
-                                    size: 55.0,
+                                    size: 52.0,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         batch.productName,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
                                       ),
                                       Text(
                                         'Mã lô: ${batch.id}',
@@ -194,13 +233,19 @@ class FarmerDashboardScreen extends StatelessWidget {
                                       const SizedBox(height: 2),
                                       Text(
                                         'Thu hoạch: ${batch.harvestDate} • Sản lượng: ${batch.totalYieldKg} kg',
-                                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.surfaceVariant,
                                     borderRadius: BorderRadius.circular(6),
@@ -223,21 +268,31 @@ class FarmerDashboardScreen extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     '${batch.timeline.length} mốc quy trình khép kín',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textMuted,
+                                    ),
                                   ),
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute(
-                                        builder: (_) => TraceabilityScreen(batch: batch),
+                                        builder: (_) =>
+                                            TraceabilityScreen(batch: batch),
                                       ),
                                     );
                                   },
                                   icon: const Icon(Icons.timeline, size: 14),
-                                  label: const Text('Xem hành trình QR', style: TextStyle(fontSize: 11)),
+                                  label: const Text(
+                                    'Xem hành trình QR',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
                                   style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
                                     visualDensity: VisualDensity.compact,
                                   ),
                                 ),
@@ -262,11 +317,20 @@ class FarmerDashboardScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 11),
+        ),
         const SizedBox(height: 2),
-        Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
+          ),
+        ),
       ],
     );
   }
 }
-

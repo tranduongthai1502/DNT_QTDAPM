@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../models/batch_model.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../widgets/freshfarm_image.dart';
 import '../../widgets/timeline_step_widget.dart';
 
 class TraceabilityScreen extends StatelessWidget {
@@ -94,6 +95,20 @@ class TraceabilityScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Batch Product Photo Preview
+                  if (batch.imageUrl.isNotEmpty || batch.productId.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: FreshFarmImage(
+                        imageUrl: batch.imageUrl,
+                        productId: batch.productId,
+                        width: double.infinity,
+                        height: 190,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   // Verification Summary Card
                   Container(
                     padding: const EdgeInsets.all(16),

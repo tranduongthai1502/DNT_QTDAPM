@@ -46,11 +46,10 @@ class FarmModel {
       phone: map['phone'] ?? '',
       location: map['location'] ?? '',
       province: map['province'] ?? '',
-      areaHectares: (map['areaHectares'] as num?)?.toDouble() ?? 1.0,
+      areaHectares: (map['areaHectares'] as num?)?.toDouble() ?? 0,
       vietGapCertNo: map['vietGapCertNo'] ?? '',
       issueDate: map['issueDate'] ?? '',
       productsGrown: List<String>.from(map['productsGrown'] ?? []),
     );
   }
 }
-

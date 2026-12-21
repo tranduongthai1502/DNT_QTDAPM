@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +12,7 @@ import '../../../providers/traceability_provider.dart';
 import '../../../providers/product_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../services/firebase_service.dart';
+import '../../widgets/freshfarm_image.dart';
 
 class CreateBatchScreen extends StatefulWidget {
   const CreateBatchScreen({super.key});
@@ -26,8 +29,11 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
   XFile? _selectedImage;
   bool _isSaving = false;
   final ImagePicker _imagePicker = ImagePicker();
-  String _certType = 'VietGAP';
+  String? _certType;
+  DateTime? _harvestDate;
+  DateTime? _expiryDate;
   late TextEditingController _certNumberController;
+  late TextEditingController _certAuthorityController;
   late TextEditingController _inspectorController;
   late TextEditingController _testResultsController;
   late TextEditingController _yieldController;
@@ -35,19 +41,17 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
   @override
   void initState() {
     super.initState();
-    _certNumberController = TextEditingController(text: 'VietGAP-TT-2026-0922');
-    _inspectorController = TextEditingController(
-      text: 'KS. Lê Văn Khoa (Chi cục BVTV)',
-    );
-    _testResultsController = TextEditingController(
-      text: 'Dư lượng BVTV: 0.0 mg/kg | Đạt chuẩn an toàn sinh học VietGAP',
-    );
-    _yieldController = TextEditingController(text: '1000');
+    _certNumberController = TextEditingController();
+    _certAuthorityController = TextEditingController();
+    _inspectorController = TextEditingController();
+    _testResultsController = TextEditingController();
+    _yieldController = TextEditingController();
   }
 
   @override
   void dispose() {
     _certNumberController.dispose();
+    _certAuthorityController.dispose();
     _inspectorController.dispose();
     _testResultsController.dispose();
     _yieldController.dispose();
@@ -57,86 +61,92 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
   Future<void> _handleSaveBatch() async {
     if (!_formKey.currentState!.validate()) return;
     if (_isSaving) return;
+    if (_harvestDate == null ||
+        _expiryDate == null ||
+        _expiryDate!.isBefore(_harvestDate!)) {
+      _showError('Vui lòng chọn ngày thu hoạch và hạn sử dụng hợp lệ.');
+      return;
+    }
 
     setState(() => _isSaving = true);
 
     final prodProv = Provider.of<ProductProvider>(context, listen: false);
     final traceProv = Provider.of<TraceabilityProvider>(context, listen: false);
 
-    var product = prodProv.products.firstWhere(
-      (p) => p.id == _selectedProductId,
-      orElse: () => prodProv.products.first,
-    );
+    final product = prodProv.getProductById(_selectedProductId ?? '');
+    if (product == null) {
+      _showError('Vui lòng chọn sản phẩm có trong danh mục.');
+      setState(() => _isSaving = false);
+      return;
+    }
 
     final now = DateTime.now();
     final batchCode =
-        'BATCH-${product.id.replaceAll('PROD-', '')}-${now.year}-${const Uuid().v4().substring(0, 4).toUpperCase()}';
+        'BATCH-${product.id.replaceAll('PROD-', '')}-${now.year}-${const Uuid().v4().substring(0, 12).toUpperCase()}';
     var imageUrl = product.imageUrl;
 
     if (_imageBytes != null) {
-      if (!FirebaseService.isInitialized) {
-        _showError('Chưa kết nối Firebase. Không thể upload ảnh sản phẩm.');
+      String? uploadedUrl;
+      if (FirebaseService.isInitialized &&
+          FirebaseAuth.instance.currentUser != null) {
+        uploadedUrl = await FirebaseService.uploadImageBytes(
+          storagePath:
+              'batches/${FirebaseAuth.instance.currentUser!.uid}/$batchCode.jpg',
+          bytes: _imageBytes!,
+        );
+      }
+
+      // Graceful fallback to embedded JPEG data URI when Firebase Storage is
+      // unavailable or not enabled on the Spark project.
+      if (uploadedUrl != null && uploadedUrl.isNotEmpty) {
+        imageUrl = uploadedUrl;
+      } else if (_imageBytes!.length <= 500 * 1024) {
+        imageUrl = 'data:image/jpeg;base64,${base64Encode(_imageBytes!)}';
+      } else {
+        _showError(
+          'Không thể upload lên Firebase Storage và ảnh vượt quá 500KB để lưu trực tiếp. Vui lòng chọn ảnh nhỏ hơn.',
+        );
         setState(() => _isSaving = false);
         return;
       }
-      imageUrl =
-          await FirebaseService.uploadImageBytes(
-            storagePath: 'products/${product.id}.jpg',
-            bytes: _imageBytes!,
-          ) ??
-          '';
-      if (imageUrl.isEmpty) {
-        _showError('Upload ảnh thất bại. Vui lòng kiểm tra Firebase Storage.');
-        setState(() => _isSaving = false);
-        return;
-      }
-      product = product.copyWith(imageUrl: imageUrl);
-      await prodProv.updateProduct(product);
     }
 
     final newBatch = BatchModel(
       id: batchCode,
+      createdBy: FirebaseAuth.instance.currentUser?.uid ?? '',
       productId: product.id,
       productName: product.name,
       imageUrl: imageUrl,
       farmId: product.farmId,
       farmName: product.farmName,
       farmLocation: product.region,
-      harvestDate: '${now.day}/${now.month}/${now.year}',
-      expiryDate: '${now.day + 14}/${now.month}/${now.year}',
-      certType: _certType,
+      harvestDate: _formatDate(_harvestDate!),
+      expiryDate: _formatDate(_expiryDate!),
+      certType: _certType!,
       certNumber: _certNumberController.text.trim(),
-      certAuthority: 'Chi cục Trồng trọt & Bảo vệ Thực vật',
+      certAuthority: _certAuthorityController.text.trim(),
       inspectorName: _inspectorController.text.trim(),
       testResults: _testResultsController.text.trim(),
-      totalYieldKg: int.tryParse(_yieldController.text.trim()) ?? 500,
+      totalYieldKg: int.parse(_yieldController.text.trim()),
       timeline: [
         TimelineStepModel(
-          title: 'Gieo hạt và cấy mô sinh học',
-          description: 'Xuống giống tại vườn ươm tiêu chuẩn công nghệ cao.',
-          timestamp: '${now.day - 45}/${now.month}/${now.year} 08:00',
-          location: product.region,
-          responsiblePerson: 'Ban Quản trị Vườn',
-        ),
-        TimelineStepModel(
-          title: 'Kiểm tra dư lượng BVTV tại đồng',
+          title: 'Khai báo lô hàng',
           description: _testResultsController.text.trim(),
-          timestamp: '${now.day - 2}/${now.month}/${now.year} 10:30',
-          location: 'Phòng Lab Kiểm định Chất lượng',
-          responsiblePerson: _inspectorController.text.trim(),
-        ),
-        TimelineStepModel(
-          title: 'Thu hoạch và sinh mã QR động',
-          description:
-              'Thu hoạch mẻ hàng tươi ngon và in tem truy xuất điện tử.',
-          timestamp: '${now.day}/${now.month}/${now.year} 06:00',
+          timestamp:
+              '${now.day}/${now.month}/${now.year} ${now.hour}:${now.minute.toString().padLeft(2, '0')}',
           location: product.farmName,
-          responsiblePerson: 'Tổ trưởng thu hái',
+          responsiblePerson: _inspectorController.text.trim(),
         ),
       ],
     );
 
-    await traceProv.addNewBatch(newBatch);
+    try {
+      await traceProv.addNewBatch(newBatch);
+    } catch (error) {
+      _showError('Không tạo được lô hàng: $error');
+      if (mounted) setState(() => _isSaving = false);
+      return;
+    }
 
     if (mounted) {
       setState(() => _isSaving = false);
@@ -153,14 +163,35 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
   Future<void> _pickImage() async {
     final picked = await _imagePicker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
+      maxWidth: 900,
+      imageQuality: 78,
     );
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     setState(() {
       _selectedImage = picked;
       _imageBytes = bytes;
+    });
+  }
+
+  String _formatDate(DateTime date) => '${date.day}/${date.month}/${date.year}';
+
+  Future<void> _pickDate({required bool expiry}) async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: expiry
+          ? (_expiryDate ?? DateTime.now())
+          : (_harvestDate ?? DateTime.now()),
+      firstDate: DateTime(2020),
+      lastDate: expiry ? DateTime(2100) : DateTime.now(),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (expiry) {
+        _expiryDate = selected;
+      } else {
+        _harvestDate = selected;
+      }
     });
   }
 
@@ -201,10 +232,10 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
                 if (_imageBytes != null)
                   Image.memory(_imageBytes!, fit: BoxFit.cover)
                 else if (currentImageUrl != null && currentImageUrl.isNotEmpty)
-                  Image.network(
-                    currentImageUrl,
+                  FreshFarmImage(
+                    imageUrl: currentImageUrl,
+                    productId: _selectedProductId,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _emptyImageState(),
                   )
                 else
                   _emptyImageState(),
@@ -249,7 +280,7 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
         ),
         const SizedBox(height: 5),
         const Text(
-          'Ảnh sẽ được upload vào Firebase Storage và gắn với sản phẩm này.',
+          'Ảnh lô hàng được lưu riêng, không thay đổi ảnh sản phẩm.',
           style: TextStyle(color: AppColors.textMuted, fontSize: 11),
         ),
       ],
@@ -315,6 +346,8 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
                   );
                 }).toList(),
                 onChanged: (val) => setState(() => _selectedProductId = val),
+                validator: (value) =>
+                    value == null ? 'Vui lòng chọn sản phẩm' : null,
               ),
               const SizedBox(height: 18),
               _buildImagePicker(
@@ -346,7 +379,35 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
                     child: Text('OCOP 4 Sao Tỉnh'),
                   ),
                 ],
-                onChanged: (val) => setState(() => _certType = val!),
+                onChanged: (val) => setState(() => _certType = val),
+                validator: (value) =>
+                    value == null ? 'Vui lòng chọn tiêu chuẩn' : null,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _pickDate(expiry: false),
+                      child: Text(
+                        _harvestDate == null
+                            ? 'Chọn ngày thu hoạch'
+                            : 'Thu hoạch: ${_formatDate(_harvestDate!)}',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _pickDate(expiry: true),
+                      child: Text(
+                        _expiryDate == null
+                            ? 'Chọn hạn sử dụng'
+                            : 'Hạn dùng: ${_formatDate(_expiryDate!)}',
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -356,6 +417,15 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
                 ),
                 validator: (v) =>
                     v!.trim().isEmpty ? 'Vui lòng nhập số giấy phép' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _certAuthorityController,
+                decoration: const InputDecoration(
+                  labelText: 'Đơn vị cấp chứng nhận',
+                ),
+                validator: (v) =>
+                    v!.trim().isEmpty ? 'Vui lòng nhập đơn vị cấp' : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -383,8 +453,9 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Sản lượng lô hàng (kg)',
                 ),
-                validator: (v) =>
-                    v!.trim().isEmpty ? 'Vui lòng nhập sản lượng' : null,
+                validator: (v) => (int.tryParse(v!.trim()) ?? 0) <= 0
+                    ? 'Sản lượng phải là số nguyên dương'
+                    : null,
               ),
               const SizedBox(height: 24),
               SizedBox(

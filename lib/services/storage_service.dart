@@ -1,32 +1,13 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/user_model.dart';
 import '../models/order_model.dart';
 import '../models/batch_model.dart';
 import '../models/product_model.dart';
 
 class StorageService {
-  static const String _keyActiveRole = 'active_role';
   static const String _keyOrders = 'cached_orders';
   static const String _keyBatches = 'cached_batches';
   static const String _keyProducts = 'cached_products';
-
-  static Future<void> saveActiveRole(UserRole role) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyActiveRole, role.name);
-  }
-
-  static Future<UserRole> getActiveRole() async {
-    final prefs = await SharedPreferences.getInstance();
-    final roleStr = prefs.getString(_keyActiveRole);
-    if (roleStr != null) {
-      return UserRole.values.firstWhere(
-        (r) => r.name == roleStr,
-        orElse: () => UserRole.customer,
-      );
-    }
-    return UserRole.customer;
-  }
 
   static Future<void> saveOrders(List<OrderModel> orders) async {
     final prefs = await SharedPreferences.getInstance();

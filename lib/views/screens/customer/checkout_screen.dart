@@ -1,13 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/vietqr_generator.dart';
 import '../../../models/order_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/order_provider.dart';
-import '../../../providers/product_provider.dart';
 import '../../widgets/vietqr_dialog.dart';
 import 'order_history_screen.dart';
 
@@ -27,6 +30,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   PaymentMethod _selectedPayment = PaymentMethod.vietqr;
   String _selectedLogistics = 'AhaMove Xe Lạnh Chuẩn 18°C';
+  bool _isSubmitting = false;
+  String? _requestId;
+  String? _requestFingerprint;
 
   final List<String> _logisticsOptions = [
     'AhaMove Xe Lạnh Chuẩn 18°C',
@@ -40,14 +46,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final user = auth.currentUser;
 
-    _nameController = TextEditingController(
-      text: user?.name ?? 'Trần Dương Thái',
-    );
-    _phoneController = TextEditingController(text: user?.phone ?? '0905123456');
-    _addressController = TextEditingController(
-      text: user?.address ??
-          '470 Đường Trần Đại Nghĩa, Q. Ngũ Hành Sơn, TP. Đà Nẵng',
-    );
+    _nameController = TextEditingController(text: user?.name ?? '');
+    _phoneController = TextEditingController(text: user?.phone ?? '');
+    _addressController = TextEditingController(text: user?.address ?? '');
     _noteController = TextEditingController();
   }
 
@@ -60,76 +61,104 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.dispose();
   }
 
-  Future<void> _submitOrder({bool isPrepaid = false}) async {
+  Future<void> _submitOrder() async {
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+    if (_selectedPayment == PaymentMethod.vietqr &&
+        !VietQRGenerator.isConfigured) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Chưa cấu hình tài khoản nhận VietQR. Hãy chọn COD hoặc liên hệ quản trị viên.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _isSubmitting = true);
     final cart = Provider.of<CartProvider>(context, listen: false);
     final orderProv = Provider.of<OrderProvider>(context, listen: false);
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final prodProv = Provider.of<ProductProvider>(context, listen: false);
 
-    if (!_formKey.currentState!.validate()) return;
+    final orderItems = cart.items
+        .map(
+          (item) => OrderItemModel(
+            productId: item.product.id,
+            productName: item.product.name,
+            imageUrl: item.product.imageUrl,
+            price: item.product.price,
+            quantity: item.quantity,
+            unit: item.product.unit,
+          ),
+        )
+        .toList();
 
-    final orderItems = cart.items.map((item) {
-      prodProv.deductStock(item.product.id, item.quantity);
-      return OrderItemModel(
-        productId: item.product.id,
-        productName: item.product.name,
-        imageUrl: item.product.imageUrl,
-        price: item.product.price,
-        quantity: item.quantity,
-        unit: item.product.unit,
+    final fingerprint = jsonEncode({
+      'name': _nameController.text.trim(),
+      'phone': _phoneController.text.trim(),
+      'address': _addressController.text.trim(),
+      'note': _noteController.text.trim(),
+      'payment': _selectedPayment.name,
+      'delivery': _selectedLogistics,
+      'items': orderItems
+          .map((item) => [item.productId, item.quantity])
+          .toList(),
+    });
+    if (_requestFingerprint != fingerprint) {
+      _requestFingerprint = fingerprint;
+      _requestId = const Uuid().v4();
+    }
+
+    try {
+      final order = await orderProv.createOrder(
+        requestId: _requestId ??= const Uuid().v4(),
+        userName: _nameController.text.trim(),
+        userPhone: _phoneController.text.trim(),
+        shippingAddress: _addressController.text.trim(),
+        note: _noteController.text.trim(),
+        items: orderItems,
+        paymentMethod: _selectedPayment,
+        deliveryPartner: _selectedLogistics,
       );
-    }).toList();
-
-    final order = await orderProv.createOrder(
-      userId: auth.currentUser?.id ?? 'USR-001',
-      userName: _nameController.text.trim(),
-      userPhone: _phoneController.text.trim(),
-      shippingAddress: _addressController.text.trim(),
-      items: orderItems,
-      totalAmount: cart.subtotal,
-      shippingFee: cart.shippingFee,
-      discountAmount: cart.discountAmount,
-      finalAmount: cart.totalAmount,
-      paymentMethod: _selectedPayment,
-      isPaid: isPrepaid,
-      deliveryPartner: _selectedLogistics,
-    );
-
-    cart.clearCart();
-
-    if (mounted) {
+      cart.clearCart();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đặt hàng thành công! Mã đơn: ${order.id}'),
+          content: Text(
+            'Đã tạo đơn ${order.id}. ${order.paymentMethod == PaymentMethod.vietqr ? 'Đang chờ xác nhận chuyển khoản.' : 'Thanh toán khi nhận hàng.'}',
+          ),
           backgroundColor: AppColors.primaryDark,
           behavior: SnackBarBehavior.floating,
         ),
       );
+      if (order.paymentMethod == PaymentMethod.vietqr) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => VietQRDialog(
+            orderId: order.id,
+            amount: order.finalAmount,
+            onPaymentConfirmed: () {},
+          ),
+        );
+      }
+      if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const OrderHistoryScreen()),
       );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString()),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   void _handlePlaceOrder() {
-    if (!_formKey.currentState!.validate()) return;
-    final cart = Provider.of<CartProvider>(context, listen: false);
-
-    if (_selectedPayment == PaymentMethod.vietqr) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => VietQRDialog(
-          orderId: 'DEMO-${DateTime.now().millisecondsSinceEpoch % 10000}',
-          amount: cart.totalAmount,
-          onPaymentConfirmed: () {
-            _submitOrder(isPrepaid: true);
-          },
-        ),
-      );
-    } else {
-      _submitOrder(isPrepaid: false);
-    }
+    _submitOrder();
   }
 
   @override
@@ -288,8 +317,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ],
               ),
               subtitle: const Text(
-                'Tự động sinh mã QR chuyển khoản MBBank đúng số tiền và nội dung đơn',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                'Tạo mã QR đúng số tiền; quản trị viên đối soát giao dịch ngân hàng',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
               ),
               onChanged: (val) => setState(() => _selectedPayment = val!),
             ),
@@ -316,7 +348,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               subtitle: const Text(
                 'Kiểm tra hàng tươi ngon chuẩn VietGAP trước khi thanh toán cho shipper',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
               ),
               onChanged: (val) => setState(() => _selectedPayment = val!),
             ),
@@ -407,14 +442,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: cart.items.isEmpty ? null : _handlePlaceOrder,
+            onPressed: cart.items.isEmpty || _isSubmitting
+                ? null
+                : _handlePlaceOrder,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryDark,
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
             child: Text(
               _selectedPayment == PaymentMethod.vietqr
-                  ? 'Mở mã VietQR (${CurrencyFormatter.format(cart.totalAmount)})'
+                  ? 'Đặt hàng và mở VietQR (${CurrencyFormatter.format(cart.totalAmount)})'
                   : 'Đặt hàng COD (${CurrencyFormatter.format(cart.totalAmount)})',
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
             ),

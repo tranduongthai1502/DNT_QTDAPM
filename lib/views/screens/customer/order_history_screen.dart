@@ -227,7 +227,9 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '${order.deliveryPartner} • Vận đơn: ${order.deliveryTrackingCode}',
+                      order.deliveryTrackingCode.isEmpty
+                          ? 'Đơn vị dự kiến: ${order.deliveryPartner}'
+                          : '${order.deliveryPartner} • Vận đơn: ${order.deliveryTrackingCode}',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -251,7 +253,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                     ),
                     icon: const Icon(Icons.map_outlined, size: 16),
                     label: const Text(
-                      'Theo dõi trên bản đồ',
+                      'Xem trạng thái giao hàng',
                       style: TextStyle(fontSize: 11),
                     ),
                   ),
@@ -354,9 +356,20 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                             child: const Text('Đóng'),
                           ),
                           ElevatedButton(
-                            onPressed: () {
-                              orderProv.cancelOrder(order.id);
-                              Navigator.of(ctx).pop();
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              try {
+                                await orderProv.cancelOrder(order.id);
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                              } catch (error) {
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text('$error'),
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                );
+                              }
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.error,

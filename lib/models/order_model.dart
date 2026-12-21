@@ -42,10 +42,7 @@ extension OrderStatusExtension on OrderStatus {
   }
 }
 
-enum PaymentMethod {
-  cod,
-  vietqr,
-}
+enum PaymentMethod { cod, vietqr }
 
 extension PaymentMethodExtension on PaymentMethod {
   String get displayName {
@@ -106,6 +103,7 @@ class OrderModel {
   final String userName;
   final String userPhone;
   final String shippingAddress;
+  final String note;
   final List<OrderItemModel> items;
   final double totalAmount;
   final double shippingFee;
@@ -124,6 +122,7 @@ class OrderModel {
     required this.userName,
     required this.userPhone,
     required this.shippingAddress,
+    this.note = '',
     required this.items,
     required this.totalAmount,
     required this.shippingFee,
@@ -144,6 +143,7 @@ class OrderModel {
       'userName': userName,
       'userPhone': userPhone,
       'shippingAddress': shippingAddress,
+      'note': note,
       'items': items.map((e) => e.toMap()).toList(),
       'totalAmount': totalAmount,
       'shippingFee': shippingFee,
@@ -165,8 +165,12 @@ class OrderModel {
       userName: map['userName'] ?? '',
       userPhone: map['userPhone'] ?? '',
       shippingAddress: map['shippingAddress'] ?? '',
-      items: (map['items'] as List<dynamic>?)
-              ?.map((item) => OrderItemModel.fromMap(item as Map<String, dynamic>))
+      note: map['note'] ?? '',
+      items:
+          (map['items'] as List<dynamic>?)
+              ?.map(
+                (item) => OrderItemModel.fromMap(item as Map<String, dynamic>),
+              )
               .toList() ??
           [],
       totalAmount: (map['totalAmount'] as num?)?.toDouble() ?? 0.0,
@@ -188,4 +192,3 @@ class OrderModel {
     );
   }
 }
-

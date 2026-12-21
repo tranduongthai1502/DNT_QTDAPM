@@ -48,7 +48,6 @@ Dự án được thiết kế đồng bộ 100% giữa hai góc nhìn:
    - **Nhà sản xuất / Nông hộ (Farmer):** Quản lý nông trại, tạo lô hàng, sinh tem QR truy xuất.
    - **Nhà cung cấp / Kho hàng (Supplier):** Quản lý tồn kho FIFO, cảnh báo hết hàng, điều phối xuất kho.
    - **Quản trị viên (Admin):** Dashboard doanh thu, biểu đồ phân tích đơn hàng, Dashboard EVM dự án.
-   > **Điểm nhấn đặc biệt:** Thanh chuyển đổi vai trò nhanh (*RoleSelectorBar*) ở đầu màn hình cho phép giảng viên kiểm tra toàn bộ 4 góc nhìn chỉ bằng 1 cú chạm!
 2. **Danh mục & Hồ sơ nông sản sạch:** Quản lý sản phẩm với hình ảnh chất lượng cao, chứng nhận VietGAP, GlobalGAP, Organic USDA, OCOP 4 sao, vùng trồng và số lượng tồn kho.
 3. **Giỏ hàng & Quản lý phiên mua sắm:** Đồng bộ dữ liệu, tự động tính phí vận chuyển, miễn phí ship cho đơn >300.000đ, chiết khấu đơn lớn >400.000đ.
 4. **Máy trạng thái đơn hàng (State Machine Pattern):** Quản lý vòng đời đơn qua 5 trạng thái: `Chờ xác nhận → Đã duyệt → Đang đóng gói → Đang giao → Đã giao / Hủy`.
@@ -119,8 +118,7 @@ flutter test     # Kết quả: All tests passed!
 ## V. KỊCH BẢN DEMO ĐẠT ĐIỂM TỐI ĐA (10/10) CHO BUỔI VẤN ĐÁP
 
 ### Bước 1: Giới thiệu kiến trúc và vai trò (1 phút)
-- Mở ứng dụng, chỉ cho giảng viên thấy thanh **RoleSelectorBar** ở trên cùng.
-- Nhấn chọn lần lượt qua 4 vai trò để chứng minh hệ thống đã tích hợp trọn vẹn cả 4 tác nhân: **Người tiêu dùng (KH)** ↔ **Nông hộ (NSX)** ↔ **Kho hàng (NCC)** ↔ **Quản trị viên (Admin)**.
+- Giới thiệu 4 tác nhân của hệ thống: **Người tiêu dùng (KH)**, **Nông hộ (NSX)**, **Kho hàng (NCC)** và **Quản trị viên (Admin)**.
 
 ### Bước 2: Demo luồng mua hàng và thanh toán VietQR (Khách hàng) (2 phút)
 1. Tại giao diện **Người tiêu dùng**, tìm kiếm sản phẩm hoặc lọc theo chuẩn `VietGAP`, `GlobalGAP`.
@@ -149,3 +147,56 @@ flutter test     # Kết quả: All tests passed!
 
 ---
 *Chúc nhóm bảo vệ thành công rực rỡ và đạt điểm số cao nhất cho cả 2 môn học!*
+
+## Xác thực email và mật khẩu bằng OTP trên Firebase Spark
+
+Ứng dụng dùng Firebase Authentication cho đăng ký, đăng nhập và mật khẩu. API trong `backend/` chạy trên Vercel Hobby tạo OTP 6 chữ số, gửi qua EmailJS và xác minh ở máy chủ. OTP hết hạn sau 5 phút, tối đa 5 lần nhập sai và chỉ gửi lại sau 60 giây. Mã OTP và khóa gửi thư không được trả về ứng dụng. Người dùng có thể tự đăng ký với vai trò khách hàng, nhà sản xuất hoặc nhà cung cấp; tài khoản quản trị phải được cấp riêng bằng Firebase Admin SDK.
+
+### Thiết lập miễn phí
+
+1. Trong Firebase Authentication của dự án `dnt-q-90cae`, bật **Email/Password**. Giữ nguyên gói **Spark**.
+2. Tạo tài khoản EmailJS miễn phí, kết nối một tài khoản Gmail tại **Email Services**, và tạo template OTP. Đặt người nhận là `{{to_email}}`; nội dung cần có `{{otp_code}}`, `{{purpose}}` và `{{expires_minutes}}`. Trong Account → Security, bật dùng Private Key cho API từ máy chủ. Ghi lại Service ID, Template ID, Public Key và Private Key. Không đưa khóa vào Git hoặc ứng dụng Flutter.
+3. Trong Firebase Console → Project settings → Service accounts, tạo private key cho Firebase Admin SDK. Giữ file JSON này riêng tư, không thêm vào repository.
+4. Tạo dự án Vercel Hobby cho mục đích học tập, chọn thư mục gốc **backend**. Trong Settings → Environment Variables, tạo các biến sau cho Production dưới dạng Secret:
+
+   - `FIREBASE_SERVICE_ACCOUNT_JSON`: toàn bộ nội dung file JSON ở bước 3.
+   - `OTP_HMAC_KEY`: chuỗi ngẫu nhiên dài ít nhất 32 ký tự (có thể tạo bằng `openssl rand -hex 32`).
+   - `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`: các giá trị ở bước 2.
+
+   Triển khai Vercel, ghi lại URL production, ví dụ `https://freshfarm-otp.vercel.app`. Nếu thay đổi biến môi trường, triển khai lại.
+5. Từ thư mục gốc dự án, triển khai quy tắc Firestore (Firebase Spark hỗ trợ bước này):
+
+   ```sh
+   firebase login
+   firebase deploy --only firestore:rules --project dnt-q-90cae
+   ```
+
+6. Chạy hoặc build Flutter với URL API của bạn (thêm `/api` ở cuối):
+
+   ```sh
+   flutter run -d chrome --dart-define=OTP_API_BASE_URL=https://freshfarm-otp.vercel.app/api
+   flutter build web --dart-define=OTP_API_BASE_URL=https://freshfarm-otp.vercel.app/api
+   ```
+
+   Thay URL ví dụ bằng URL Vercel thật. Android dùng cùng `--dart-define`. Nếu thiếu URL, ứng dụng báo lỗi cấu hình thay vì hiển thị OTP giả.
+
+Sau khi triển khai, thử đăng ký bằng email thật, nhận OTP, đăng nhập, quên mật khẩu và xác nhận mật khẩu cũ không còn dùng được. Tài khoản miễn phí EmailJS hiện có giới hạn gửi thư theo tháng và Gmail phù hợp cho thử nghiệm hoặc lưu lượng thấp. API không thể được kiểm tra với hộp thư thật cho đến khi các tài khoản và biến môi trường trên được cấu hình.
+
+Hồ sơ cũ có `passwordHash` trong Firestore cần được dọn bằng Admin SDK sau khi xác nhận các tài khoản đã di chuyển; phiên bản mới không tạo hoặc đọc trường này. Quy tắc Firestore mới chặn truy cập OTP và chỉ cho chủ tài khoản đọc hồ sơ của mình. Quyền truy cập các collection sản phẩm, đơn hàng, lô hàng, nông trại và chat vẫn theo chính sách hiện có; cần rà soát riêng trước khi vận hành công khai.
+
+
+
+### Tạo thêm tài khoản thử vai trò
+
+Có thể tạo bốn tài khoản Firebase Auth đã xác minh sẵn để thử các màn hình `customer`, `farmer`, `supplier`, `admin`. Email của chúng dùng miền dành riêng cho ví dụ `example.com`, nên **không nhận OTP**; dùng một email thật khi kiểm thử đăng ký và quên mật khẩu.
+
+1. Trong Firebase Console → Project settings → Service accounts, tải khóa JSON của dự án `dnt-q-90cae`. Lưu file **ngoài repository** và không gửi khóa qua chat.
+2. Mở terminal tại thư mục gốc dự án, đặt đường dẫn khóa cho phiên terminal hiện tại rồi chạy script:
+
+   ```sh
+   export GOOGLE_APPLICATION_CREDENTIALS="/duong/dan/ngoai/repository/service-account.json"
+   npm ci --prefix backend
+   node backend/scripts/create_test_accounts.js
+   ```
+
+3. Script in bốn email và mật khẩu mạnh, khác nhau; lưu lại ở nơi riêng tư. Chỉ khi script báo `Đã tạo 4 tài khoản thử nghiệm trong Firebase` thì các thông tin đó mới đăng nhập được. Xóa các tài khoản thử nghiệm khỏi Firebase Authentication và collection `users` sau khi kiểm thử xong.

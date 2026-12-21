@@ -32,6 +32,9 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+/backend/node_modules/
+/backend/.env*
+/backend/.vercel/
 
 # Symbolication related
 app.*.symbols

@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../models/order_model.dart';
+import '../../../models/user_model.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../services/firebase_service.dart';
+
+import 'package:provider/provider.dart';
 
 class SupplierChatScreen extends StatefulWidget {
   final OrderModel order;
@@ -14,16 +18,10 @@ class SupplierChatScreen extends StatefulWidget {
 
 class _SupplierChatScreenState extends State<SupplierChatScreen> {
   final _controller = TextEditingController();
-  final _localMessages = <Map<String, dynamic>>[
-    {
-      'text': 'Xin chào, FreshFarm đã nhận được đơn hàng của bạn. Bạn cần hỗ trợ gì không?',
-      'sender': 'supplier',
-    },
-    {
-      'text': 'Nông sản sẽ được đóng gói trong thùng giữ nhiệt trước khi giao.',
-      'sender': 'supplier',
-    },
-  ];
+  bool _isSending = false;
+  bool get _isStaff =>
+      context.read<AuthProvider>().currentUser?.role == UserRole.supplier ||
+      context.read<AuthProvider>().currentUser?.role == UserRole.admin;
 
   @override
   void dispose() {
@@ -35,24 +33,17 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFFF7F8F4),
     appBar: AppBar(
-      title: const Text('Chat với nhà cung cấp'),
+      title: Text(_isStaff ? 'Chat với khách hàng' : 'Chat với nhà cung cấp'),
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 16),
+        const Padding(
+          padding: EdgeInsets.only(right: 16),
           child: Row(
             children: [
-              const Icon(
-                Icons.verified_rounded,
-                size: 16,
-                color: AppColors.accent,
-              ),
-              const SizedBox(width: 4),
+              Icon(Icons.verified_rounded, size: 16, color: AppColors.accent),
+              SizedBox(width: 4),
               Text(
                 'FreshFarm',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -107,7 +98,9 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
   );
 
   Widget _buildMessages() {
-    if (!FirebaseService.isInitialized) return _messageList(_localMessages);
+    if (!FirebaseService.isInitialized) {
+      return const Center(child: Text('Dịch vụ trò chuyện chưa sẵn sàng.'));
+    }
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('chats')
@@ -116,9 +109,20 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
           .orderBy('createdAt')
           .snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(child: Text('Không tải được tin nhắn.'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
         final messages =
             snapshot.data?.docs.map((doc) => doc.data()).toList() ?? [];
-        return _messageList(messages.isEmpty ? _localMessages : messages);
+        if (messages.isEmpty) {
+          return const Center(
+            child: Text('Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.'),
+          );
+        }
+        return _messageList(messages);
       },
     );
   }
@@ -128,7 +132,7 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
     itemCount: messages.length,
     itemBuilder: (context, index) {
       final message = messages[index];
-      final mine = message['sender'] == 'customer';
+      final mine = message['sender'] == (_isStaff ? 'supplier' : 'customer');
       return Align(
         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
@@ -188,7 +192,9 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            onPressed: _send,
+            onPressed: _isSending || !FirebaseService.isInitialized
+                ? null
+                : _send,
             style: IconButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
@@ -202,20 +208,29 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
 
   Future<void> _send() async {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
-    _controller.clear();
-    if (!FirebaseService.isInitialized) {
-      setState(() => _localMessages.add({'text': text, 'sender': 'customer'}));
-      return;
+    if (text.isEmpty || _isSending) return;
+    setState(() => _isSending = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('chats')
+          .doc(widget.order.id)
+          .collection('messages')
+          .add({
+            'text': text,
+            'sender': _isStaff ? 'supplier' : 'customer',
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+      _controller.clear();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không gửi được tin nhắn. Vui lòng thử lại.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
-    await FirebaseFirestore.instance
-        .collection('chats')
-        .doc(widget.order.id)
-        .collection('messages')
-        .add({
-          'text': text,
-          'sender': 'customer',
-          'createdAt': FieldValue.serverTimestamp(),
-        });
   }
 }
