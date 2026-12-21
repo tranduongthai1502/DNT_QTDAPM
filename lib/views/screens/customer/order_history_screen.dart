@@ -5,8 +5,10 @@ import '../../../models/order_model.dart';
 import '../../../providers/order_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/vietqr_generator.dart';
 import '../../widgets/freshfarm_image.dart';
 import '../../widgets/status_badge.dart';
+import '../../widgets/vietqr_dialog.dart';
 import 'order_tracking_screen.dart';
 import 'supplier_chat_screen.dart';
 
@@ -337,6 +339,27 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
               ],
             ),
 
+            if (order.paymentMethod == PaymentMethod.vietqr &&
+                !order.isPaid &&
+                order.status != OrderStatus.cancelled &&
+                VietQRGenerator.isConfigured) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => VietQRDialog(
+                      orderId: order.id,
+                      amount: order.finalAmount,
+                      onPaymentConfirmed: () {},
+                    ),
+                  ),
+                  icon: const Icon(Icons.qr_code_2, size: 18),
+                  label: const Text('Xem lại VietQR'),
+                ),
+              ),
+            ],
             if (order.status == OrderStatus.pending) ...[
               const SizedBox(height: 10),
               Align(
