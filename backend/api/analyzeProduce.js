@@ -3,6 +3,7 @@
 const {initializeApp, getApps, cert} = require('firebase-admin/app');
 const {getAuth} = require('firebase-admin/auth');
 const {getFirestore} = require('firebase-admin/firestore');
+const {classifyGeminiError} = require('../gemini_error');
 
 const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const maxBytes = 2 * 1024 * 1024;
@@ -69,8 +70,10 @@ module.exports = async (req, res) => {
       },
     );
     if (!response.ok) {
-      console.error('Gemini image analysis failed', response.status);
-      return res.status(503).json({message: 'Dịch vụ nhận diện ảnh đang bận. Vui lòng thử lại.'});
+      const providerError = await response.json().catch(() => null);
+      const failure = classifyGeminiError(response.status, providerError);
+      console.error('Gemini image analysis failed', failure.diagnostic);
+      return res.status(failure.status).json({message: failure.message, ...failure.diagnostic});
     }
     const payload = await response.json();
     const raw = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
