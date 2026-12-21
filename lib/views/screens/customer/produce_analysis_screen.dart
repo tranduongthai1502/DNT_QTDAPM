@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
@@ -18,14 +20,166 @@ class ProduceAnalysisScreen extends StatefulWidget {
 class _ProduceAnalysisScreenState extends State<ProduceAnalysisScreen> {
   static const _apiBase = String.fromEnvironment('OTP_API_BASE_URL');
   final _picker = ImagePicker();
+  final _tts = FlutterTts();
+  CameraController? _camera;
+  bool _openingCamera = false;
   Uint8List? _image;
   String _mimeType = 'image/jpeg';
   Map<String, dynamic>? _result;
   String? _error;
   bool _busy = false;
 
+  @override
+  void dispose() {
+    _camera?.dispose();
+    _tts.stop();
+    super.dispose();
+  }
+
+  String? _imageMimeType(Uint8List bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4e &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') {
+      return 'image/webp';
+    }
+    return null;
+  }
+
+  bool _setImage(Uint8List bytes) {
+    final mimeType = _imageMimeType(bytes);
+    if (bytes.length > 2 * 1024 * 1024 || mimeType == null) {
+      setState(
+        () => _error = 'Ảnh phải là JPEG, PNG hoặc WebP và nhỏ hơn 2 MB.',
+      );
+      return false;
+    }
+    setState(() {
+      _image = bytes;
+      _mimeType = mimeType;
+      _result = null;
+      _error = null;
+    });
+    return true;
+  }
+
+  Future<void> _stopCamera() async {
+    final camera = _camera;
+    if (camera == null) return;
+    if (mounted) setState(() => _camera = null);
+    await camera.dispose();
+  }
+
+  Future<void> _startCamera() async {
+    setState(() {
+      _openingCamera = true;
+      _error = null;
+    });
+    CameraController? controller;
+    try {
+      await _tts.stop();
+      await _stopCamera();
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() => _error = 'Không tìm thấy camera trên thiết bị.');
+        return;
+      }
+      final selected = cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
+      controller = CameraController(
+        selected,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+      await controller.initialize();
+      if (!mounted) return;
+      setState(() {
+        _camera = controller;
+        _image = null;
+        _result = null;
+      });
+      controller = null;
+    } on CameraException catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error.code == 'CameraAccessDenied'
+              ? 'Bạn cần cho phép trình duyệt sử dụng camera.'
+              : 'Không mở được camera. Hãy kiểm tra quyền truy cập và thử lại.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Không mở được camera. Hãy kiểm tra quyền truy cập và thử lại.',
+        );
+      }
+    } finally {
+      await controller?.dispose();
+      if (mounted) setState(() => _openingCamera = false);
+    }
+  }
+
+  Future<void> _captureAndAnalyze() async {
+    final camera = _camera;
+    if (camera == null || _busy) return;
+    try {
+      final photo = await camera.takePicture();
+      final bytes = await photo.readAsBytes();
+      if (!mounted) return;
+      await _stopCamera();
+      if (_setImage(bytes)) await _analyze();
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Không chụp được ảnh từ camera. Vui lòng thử lại.',
+        );
+      }
+    }
+  }
+
+  Future<void> _speakResult(Map<String, dynamic> result) async {
+    final type = result['produceType']?.toString() ?? 'Không xác định';
+    final condition = result['condition']?.toString() ?? 'Không đủ thông tin';
+    final signs =
+        (result['visibleSigns'] as List?)
+            ?.whereType<String>()
+            .where((sign) => sign.trim().isNotEmpty)
+            .join('. ') ??
+        '';
+    final summary =
+        'Kết quả nhận diện: $type. Tình trạng quan sát: $condition. '
+        '${signs.isEmpty ? '' : 'Dấu hiệu nhìn thấy: $signs. '}'
+        'Kết quả chỉ dựa trên hình ảnh.';
+    try {
+      await _tts.stop();
+      await _tts.setLanguage('vi-VN');
+      await _tts.speak(summary);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Không phát được giọng đọc trên thiết bị này.');
+      }
+    }
+  }
+
   Future<void> _pick(ImageSource source) async {
     try {
+      await _tts.stop();
+      await _stopCamera();
       final file = await _picker.pickImage(
         source: source,
         maxWidth: 1000,
@@ -33,21 +187,8 @@ class _ProduceAnalysisScreenState extends State<ProduceAnalysisScreen> {
       );
       if (file == null) return;
       final bytes = await file.readAsBytes();
-      if (bytes.length > 2 * 1024 * 1024) {
-        setState(() => _error = 'Ảnh vượt quá 2 MB. Hãy chọn ảnh nhỏ hơn.');
-        return;
-      }
-      final name = file.name.toLowerCase();
-      setState(() {
-        _image = bytes;
-        _mimeType = name.endsWith('.png')
-            ? 'image/png'
-            : name.endsWith('.webp')
-            ? 'image/webp'
-            : 'image/jpeg';
-        _result = null;
-        _error = null;
-      });
+      if (!mounted) return;
+      _setImage(bytes);
     } catch (_) {
       if (mounted) {
         setState(
@@ -96,6 +237,7 @@ class _ProduceAnalysisScreenState extends State<ProduceAnalysisScreen> {
           _error = body['message']?.toString() ?? 'Không thể phân tích ảnh.';
         }
       });
+      if (response.statusCode == 200) await _speakResult(body);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Không kết nối được dịch vụ nhận diện ảnh.');
@@ -130,7 +272,14 @@ class _ProduceAnalysisScreenState extends State<ProduceAnalysisScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: _image == null
+                  child: _camera?.value.isInitialized == true
+                      ? Center(
+                          child: AspectRatio(
+                            aspectRatio: _camera!.value.aspectRatio,
+                            child: CameraPreview(_camera!),
+                          ),
+                        )
+                      : _image == null
                       ? const Center(
                           child: Icon(
                             Icons.add_photo_alternate_outlined,
@@ -146,19 +295,44 @@ class _ProduceAnalysisScreenState extends State<ProduceAnalysisScreen> {
                   runSpacing: 10,
                   children: [
                     OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _pick(ImageSource.camera),
+                      onPressed: _busy || _openingCamera
+                          ? null
+                          : () => _pick(ImageSource.camera),
                       icon: const Icon(Icons.camera_alt_outlined),
                       label: const Text('Chụp ảnh'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _busy
+                      onPressed: _busy || _openingCamera
                           ? null
                           : () => _pick(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined),
                       label: const Text('Chọn từ thư viện'),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: _busy || _openingCamera || _camera != null
+                          ? null
+                          : _startCamera,
+                      icon: const Icon(Icons.videocam_outlined),
+                      label: Text(
+                        _openingCamera ? 'Đang mở camera...' : 'Bật webcam',
+                      ),
+                    ),
+                    if (_camera != null) ...[
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _captureAndAnalyze,
+                        icon: const Icon(Icons.camera_outlined),
+                        label: const Text('Chụp & phân tích'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : _stopCamera,
+                        icon: const Icon(Icons.videocam_off_outlined),
+                        label: const Text('Tắt webcam'),
+                      ),
+                    ],
                     FilledButton.icon(
-                      onPressed: _busy || _image == null ? null : _analyze,
+                      onPressed: _busy || _image == null || _camera != null
+                          ? null
+                          : _analyze,
                       icon: _busy
                           ? const SizedBox(
                               width: 16,
@@ -178,6 +352,21 @@ class _ProduceAnalysisScreenState extends State<ProduceAnalysisScreen> {
                 ],
                 if (_result != null) ...[
                   const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _speakResult(_result!),
+                        icon: const Icon(Icons.volume_up_outlined),
+                        label: const Text('Đọc lại kết quả'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _tts.stop,
+                        icon: const Icon(Icons.volume_off_outlined),
+                        label: const Text('Dừng đọc'),
+                      ),
+                    ],
+                  ),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(18),
