@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../models/batch_model.dart';
+import '../core/utils/trace_qr.dart';
 import '../services/mock_data_service.dart';
 import '../services/storage_service.dart';
 import '../services/firebase_service.dart';
@@ -53,10 +54,7 @@ class TraceabilityProvider extends ChangeNotifier {
 
   /// Searches for a batch by code, batchId, or scanned QR content
   Future<BatchModel?> findBatch(String query) async {
-    final input = query.trim().toUpperCase();
-    final clean = input.startsWith('FRESHFARM-TRACE:')
-        ? input.substring('FRESHFARM-TRACE:'.length).trim()
-        : input;
+    final clean = TraceQr.codeFromScan(query)?.toUpperCase() ?? '';
     if (clean.isEmpty) return null;
 
     // 1. Check local list

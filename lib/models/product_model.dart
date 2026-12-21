@@ -14,6 +14,7 @@ class ProductModel {
   final String region;
   final String certification; // VietGAP, GlobalGAP, Organic USDA, OCOP
   final String batchId;
+  final String createdBy;
   int stockQuantity;
   final bool isFeatured;
 
@@ -33,6 +34,7 @@ class ProductModel {
     required this.region,
     required this.certification,
     required this.batchId,
+    this.createdBy = '',
     required this.stockQuantity,
     this.isFeatured = false,
   });
@@ -54,6 +56,7 @@ class ProductModel {
       'region': region,
       'certification': certification,
       'batchId': batchId,
+      'createdBy': createdBy,
       'stockQuantity': stockQuantity,
       'isFeatured': isFeatured,
     };
@@ -76,6 +79,7 @@ class ProductModel {
       region: map['region'] ?? '',
       certification: map['certification'] ?? '',
       batchId: map['batchId'] ?? '',
+      createdBy: map['createdBy'] ?? '',
       stockQuantity: (map['stockQuantity'] as num?)?.toInt() ?? 0,
       isFeatured: map['isFeatured'] ?? false,
     );
@@ -97,6 +101,7 @@ class ProductModel {
     String? region,
     String? certification,
     String? batchId,
+    String? createdBy,
     int? stockQuantity,
     bool? isFeatured,
   }) {
@@ -116,6 +121,7 @@ class ProductModel {
       region: region ?? this.region,
       certification: certification ?? this.certification,
       batchId: batchId ?? this.batchId,
+      createdBy: createdBy ?? this.createdBy,
       stockQuantity: stockQuantity ?? this.stockQuantity,
       isFeatured: isFeatured ?? this.isFeatured,
     );

@@ -9,6 +9,7 @@ import '../../../providers/order_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../widgets/status_badge.dart';
+import '../../widgets/freshfarm_image.dart';
 import '../customer/supplier_chat_screen.dart';
 
 class SupplierInventoryScreen extends StatefulWidget {
@@ -23,6 +24,8 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _inventorySearchQuery = '';
+  bool _onlyLowStock = false;
+  String _orderSearchQuery = '';
   OrderStatus? _selectedOrderStatusFilter;
 
   @override
@@ -74,7 +77,7 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
             ),
             Tab(
               icon: const Icon(Icons.local_shipping_outlined, size: 18),
-              text: 'Điều phối xuất kho (${activeOrders.length})',
+              text: 'Đơn hàng (${activeOrders.length})',
             ),
           ],
         ),
@@ -103,6 +106,7 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
   // ==========================================
   Widget _buildInventoryTab(ProductProvider prodProv) {
     final filtered = prodProv.products.where((p) {
+      if (_onlyLowStock && p.stockQuantity >= 45) return false;
       if (_inventorySearchQuery.isEmpty) return true;
       final q = _inventorySearchQuery.toLowerCase();
       return p.name.toLowerCase().contains(q) ||
@@ -113,13 +117,17 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
     final lowStockCount = prodProv.products
         .where((p) => p.stockQuantity < 45)
         .length;
+    final totalStock = prodProv.products.fold<int>(
+      0,
+      (sum, product) => sum + product.stockQuantity,
+    );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Storage Facility Status Banner
+          // Inventory summary
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -130,21 +138,22 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.ac_unit, color: Color(0xFF0288D1), size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Kho lạnh Trung tâm Đà Nẵng (VKU Logistics)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
+                    const Icon(
+                      Icons.inventory_2_outlined,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                    const Text(
+                      'Tổng quan kho phân phối',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -152,13 +161,13 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE1F5FE),
+                        color: AppColors.surfaceVariant,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Text(
-                        'Chuẩn 18°C',
+                        'Dữ liệu sản phẩm',
                         style: TextStyle(
-                          color: Color(0xFF0288D1),
+                          color: AppColors.primary,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -167,23 +176,24 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 12,
                   children: [
-                    Expanded(
-                      child: _statItem(
-                        'Tổng loại hàng',
-                        '${prodProv.products.length}',
-                        AppColors.primary,
-                      ),
+                    _statItem(
+                      'Loại nông sản',
+                      '${prodProv.products.length}',
+                      AppColors.primary,
                     ),
-                    Expanded(
-                      child: _statItem(
-                        'Cảnh báo tồn kho ít',
-                        '$lowStockCount mặt hàng',
-                        lowStockCount > 0
-                            ? AppColors.warning
-                            : AppColors.success,
-                      ),
+                    _statItem(
+                      'Tổng số lượng',
+                      '$totalStock',
+                      AppColors.primary,
+                    ),
+                    _statItem(
+                      'Sắp hết hàng',
+                      '$lowStockCount mặt hàng',
+                      lowStockCount > 0 ? AppColors.warning : AppColors.success,
                     ),
                   ],
                 ),
@@ -214,7 +224,27 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
 
           const SizedBox(height: 12),
 
+          FilterChip(
+            avatar: const Icon(Icons.warning_amber_rounded, size: 18),
+            label: Text('Chỉ xem hàng sắp hết ($lowStockCount)'),
+            selected: _onlyLowStock,
+            onSelected: (value) => setState(() => _onlyLowStock = value),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${filtered.length} mặt hàng phù hợp',
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 8),
+
           // Inventory List
+          if (filtered.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Không tìm thấy mặt hàng phù hợp.')),
+              ),
+            ),
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -238,20 +268,11 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          p.imageUrl,
+                        child: FreshFarmImage(
+                          imageUrl: p.imageUrl,
                           width: 55,
                           height: 55,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            width: 55,
-                            height: 55,
-                            color: AppColors.surfaceVariant,
-                            child: const Icon(
-                              Icons.eco,
-                              color: AppColors.primary,
-                            ),
-                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -350,6 +371,13 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
   // ==========================================
   Widget _buildDispatchTab(OrderProvider orderProv) {
     final filteredOrders = orderProv.orders.where((o) {
+      final query = _orderSearchQuery.toLowerCase();
+      if (query.isNotEmpty &&
+          !o.id.toLowerCase().contains(query) &&
+          !o.userName.toLowerCase().contains(query) &&
+          !o.deliveryTrackingCode.toLowerCase().contains(query)) {
+        return false;
+      }
       if (_selectedOrderStatusFilter == null) return true;
       return o.status == _selectedOrderStatusFilter;
     }).toList();
@@ -359,6 +387,40 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Wrap(
+            spacing: 24,
+            runSpacing: 12,
+            children: [
+              _statItem(
+                'Tổng đơn',
+                '${orderProv.orders.length}',
+                AppColors.primary,
+              ),
+              _statItem(
+                'Chờ xác nhận',
+                '${orderProv.orders.where((o) => o.status == OrderStatus.pending).length}',
+                AppColors.warning,
+              ),
+              _statItem(
+                'Đang xử lý',
+                '${orderProv.orders.where((o) => o.status != OrderStatus.pending && o.status != OrderStatus.delivered && o.status != OrderStatus.cancelled).length}',
+                AppColors.primary,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            onChanged: (value) =>
+                setState(() => _orderSearchQuery = value.trim()),
+            decoration: const InputDecoration(
+              labelText: 'Tìm mã đơn, khách hàng hoặc mã vận đơn',
+              prefixIcon: Icon(Icons.search),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
           // Filter Chips for Orders
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -388,6 +450,14 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen>
           ),
 
           const SizedBox(height: 12),
+
+          if (filteredOrders.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Không có đơn hàng phù hợp bộ lọc.')),
+              ),
+            ),
 
           ListView.builder(
             shrinkWrap: true,

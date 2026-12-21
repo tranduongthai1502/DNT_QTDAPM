@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/utils/trace_qr.dart';
+
 import '../../../providers/traceability_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../widgets/freshfarm_image.dart';
+import '../../widgets/trace_qr_dialog.dart';
 import '../customer/traceability_screen.dart';
 import 'create_batch_screen.dart';
 
@@ -195,17 +198,23 @@ class FarmerDashboardScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 10),
                                 // QR Thumbnail
-                                Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: QrImageView(
-                                    data: 'FRESHFARM-TRACE:${batch.id}',
-                                    version: QrVersions.auto,
-                                    size: 52.0,
+                                InkWell(
+                                  onTap: () =>
+                                      showTraceQrDialog(context, batch.id),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    child: QrImageView(
+                                      data: TraceQr.urlForBatch(batch.id),
+                                      version: QrVersions.auto,
+                                      size: 52.0,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),

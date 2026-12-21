@@ -8,6 +8,10 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Freshfarm</string>
+	<key>NSCameraUsageDescription</key>
+	<string>FreshFarm sử dụng máy ảnh để quét mã QR và nhận diện nông sản.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>FreshFarm sử dụng ảnh bạn chọn để phân tích nông sản.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

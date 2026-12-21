@@ -19,6 +19,7 @@ import '../../widgets/product_card.dart';
 import 'cart_screen.dart';
 import 'order_history_screen.dart';
 import 'qr_scanner_screen.dart';
+import 'produce_analysis_screen.dart';
 import 'traceability_screen.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -150,6 +151,53 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
             SliverToBoxAdapter(
               child: _CenteredSection(width: width, child: const _TrustStrip()),
+            ),
+            SliverToBoxAdapter(
+              child: _CenteredSection(
+                width: width,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Card(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _openAnalysis(context),
+                      child: const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              color: AppColors.primary,
+                              size: 30,
+                            ),
+                            SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Nhận diện nông sản bằng AI',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Chụp ảnh để xem loại nông sản và dấu hiệu bên ngoài',
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
             SliverToBoxAdapter(
               child: _CenteredSection(
@@ -341,6 +389,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             _HeaderNavButton(
               label: 'Quét QR',
               onTap: () => _openScanner(context),
+            ),
+            _HeaderNavButton(
+              label: 'Nhận diện AI',
+              onTap: () => _openAnalysis(context),
             ),
           ],
         ],
@@ -589,6 +641,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
             ListTile(
               leading: const Icon(
+                Icons.auto_awesome_outlined,
+                color: AppColors.primary,
+              ),
+              title: const Text('Nhận diện nông sản bằng AI'),
+              onTap: () {
+                Navigator.pop(context);
+                _openAnalysis(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
                 Icons.shopping_cart_outlined,
                 color: AppColors.primary,
               ),
@@ -650,6 +713,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   void _openScanner(BuildContext context) => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => const QrScannerScreen()),
+  );
+
+  void _openAnalysis(BuildContext context) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => const ProduceAnalysisScreen()),
   );
 
   Future<void> _openBatchTrace(BuildContext context, String batchId) async {

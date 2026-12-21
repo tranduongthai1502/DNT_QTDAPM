@@ -113,6 +113,18 @@ test('a farmer can create only a batch owned by that farmer', {skip: !enabled}, 
   await assertFails(updateDoc(doc(customer, 'batches', 'b1'), {id: 'changed'}));
 });
 
+test('a farmer can add a product only for their own farm', {skip: !enabled}, async () => {
+  const farmer = env.authenticatedContext('farmer-a').firestore();
+  const customer = env.authenticatedContext('customer-a').firestore();
+  const product = {id: 'new-produce', name: 'Xoài mới', price: 30000,
+    stockQuantity: 20, createdBy: 'farmer-a', farmId: 'farmer-a'};
+  await assertSucceeds(setDoc(doc(farmer, 'products', 'new-produce'), product));
+  await assertFails(setDoc(doc(farmer, 'products', 'other-farm'),
+    {...product, id: 'other-farm', farmId: 'customer-a'}));
+  await assertFails(setDoc(doc(customer, 'products', 'customer-product'),
+    {...product, id: 'customer-product', createdBy: 'customer-a', farmId: 'customer-a'}));
+});
+
 test('chat messages are visible only to the order participants', {skip: !enabled}, async () => {
   const owner = env.authenticatedContext('customer-a').firestore();
   const stranger = env.authenticatedContext('customer-b').firestore();

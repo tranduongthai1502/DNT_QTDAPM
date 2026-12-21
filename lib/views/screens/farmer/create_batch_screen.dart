@@ -1,13 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../models/batch_model.dart';
+import '../../../models/product_model.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/traceability_provider.dart';
 import '../../../providers/product_provider.dart';
 import '../../../core/constants/app_colors.dart';
@@ -25,6 +27,12 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
   final _formKey = GlobalKey<FormState>();
 
   String? _selectedProductId;
+  bool _createNewProduct = false;
+  final _newNameController = TextEditingController();
+  final _newCategoryController = TextEditingController();
+  final _newPriceController = TextEditingController();
+  final _newRegionController = TextEditingController();
+  final _newDescriptionController = TextEditingController();
   Uint8List? _imageBytes;
   XFile? _selectedImage;
   bool _isSaving = false;
@@ -50,6 +58,11 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
 
   @override
   void dispose() {
+    _newNameController.dispose();
+    _newCategoryController.dispose();
+    _newPriceController.dispose();
+    _newRegionController.dispose();
+    _newDescriptionController.dispose();
     _certNumberController.dispose();
     _certAuthorityController.dispose();
     _inspectorController.dispose();
@@ -73,17 +86,45 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
     final prodProv = Provider.of<ProductProvider>(context, listen: false);
     final traceProv = Provider.of<TraceabilityProvider>(context, listen: false);
 
-    final product = prodProv.getProductById(_selectedProductId ?? '');
-    if (product == null) {
+    final auth = context.read<AuthProvider>();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    ProductModel? product = _createNewProduct
+        ? null
+        : prodProv.getProductById(_selectedProductId ?? '');
+    if (!_createNewProduct && product == null) {
       _showError('Vui lòng chọn sản phẩm có trong danh mục.');
       setState(() => _isSaving = false);
       return;
     }
 
+    if (_createNewProduct) {
+      final name = _newNameController.text.trim();
+      final farmName = auth.currentUser?.farmName?.trim().isNotEmpty == true
+          ? auth.currentUser!.farmName!.trim()
+          : (auth.currentUser?.name ?? 'Nông hộ');
+      product = ProductModel(
+        id: 'PROD-${const Uuid().v4().substring(0, 12).toUpperCase()}',
+        name: name,
+        category: _newCategoryController.text.trim(),
+        price: double.parse(_newPriceController.text.trim()),
+        unit: 'kg',
+        imageUrl: '',
+        description: _newDescriptionController.text.trim(),
+        farmId: uid,
+        farmName: farmName,
+        region: _newRegionController.text.trim(),
+        certification: _certType!,
+        batchId: '',
+        createdBy: uid,
+        stockQuantity: int.parse(_yieldController.text.trim()),
+      );
+    }
+    final selectedProduct = product!;
+
     final now = DateTime.now();
     final batchCode =
-        'BATCH-${product.id.replaceAll('PROD-', '')}-${now.year}-${const Uuid().v4().substring(0, 12).toUpperCase()}';
-    var imageUrl = product.imageUrl;
+        'BATCH-${selectedProduct.id.replaceAll('PROD-', '')}-${now.year}-${const Uuid().v4().substring(0, 12).toUpperCase()}';
+    var imageUrl = selectedProduct.imageUrl;
 
     if (_imageBytes != null) {
       String? uploadedUrl;
@@ -114,12 +155,12 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
     final newBatch = BatchModel(
       id: batchCode,
       createdBy: FirebaseAuth.instance.currentUser?.uid ?? '',
-      productId: product.id,
-      productName: product.name,
+      productId: selectedProduct.id,
+      productName: selectedProduct.name,
       imageUrl: imageUrl,
-      farmId: product.farmId,
-      farmName: product.farmName,
-      farmLocation: product.region,
+      farmId: selectedProduct.farmId,
+      farmName: selectedProduct.farmName,
+      farmLocation: selectedProduct.region,
       harvestDate: _formatDate(_harvestDate!),
       expiryDate: _formatDate(_expiryDate!),
       certType: _certType!,
@@ -134,14 +175,26 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
           description: _testResultsController.text.trim(),
           timestamp:
               '${now.day}/${now.month}/${now.year} ${now.hour}:${now.minute.toString().padLeft(2, '0')}',
-          location: product.farmName,
+          location: selectedProduct.farmName,
           responsiblePerson: _inspectorController.text.trim(),
         ),
       ],
     );
 
     try {
-      await traceProv.addNewBatch(newBatch);
+      if (_createNewProduct && FirebaseService.isInitialized) {
+        await FirebaseService.syncNewProductAndBatch(
+          selectedProduct.copyWith(imageUrl: imageUrl, batchId: batchCode),
+          newBatch,
+        );
+      } else {
+        if (_createNewProduct) {
+          await prodProv.addProduct(
+            selectedProduct.copyWith(imageUrl: imageUrl, batchId: batchCode),
+          );
+        }
+        await traceProv.addNewBatch(newBatch);
+      }
     } catch (error) {
       _showError('Không tạo được lô hàng: $error');
       if (mounted) setState(() => _isSaving = false);
@@ -331,27 +384,87 @@ class _CreateBatchScreenState extends State<CreateBatchScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: _selectedProductId,
-                decoration: const InputDecoration(
-                  labelText: 'Chọn nông sản thu hoạch',
-                ),
-                items: prodProv.products.map((p) {
-                  return DropdownMenuItem(
-                    value: p.id,
-                    child: Text(
-                      '${p.name} (${p.farmName})',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) => setState(() => _selectedProductId = val),
-                validator: (value) =>
-                    value == null ? 'Vui lòng chọn sản phẩm' : null,
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Nông sản mới chưa có trong danh mục'),
+                subtitle: const Text('Tạo nông sản và lô hàng cùng lúc'),
+                value: _createNewProduct,
+                onChanged: (value) => setState(() => _createNewProduct = value),
               ),
+              if (_createNewProduct) ...[
+                TextFormField(
+                  controller: _newNameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên nông sản mới',
+                  ),
+                  validator: (value) =>
+                      _createNewProduct && (value?.trim().length ?? 0) < 2
+                      ? 'Nhập tên nông sản (ít nhất 2 ký tự)'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _newCategoryController,
+                  decoration: const InputDecoration(
+                    labelText: 'Nhóm nông sản (ví dụ: Trái cây)',
+                  ),
+                  validator: (value) =>
+                      _createNewProduct && (value?.trim().isEmpty ?? true)
+                      ? 'Nhập nhóm nông sản'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _newPriceController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Giá bán mỗi kg (đồng)',
+                  ),
+                  validator: (value) =>
+                      _createNewProduct &&
+                          (double.tryParse(value?.trim() ?? '') ?? -1) <= 0
+                      ? 'Nhập giá bán hợp lệ'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _newRegionController,
+                  decoration: const InputDecoration(labelText: 'Vùng trồng'),
+                  validator: (value) =>
+                      _createNewProduct && (value?.trim().isEmpty ?? true)
+                      ? 'Nhập vùng trồng'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _newDescriptionController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả nông sản',
+                  ),
+                ),
+              ] else
+                DropdownButtonFormField<String>(
+                  value: _selectedProductId,
+                  decoration: const InputDecoration(
+                    labelText: 'Chọn nông sản thu hoạch',
+                  ),
+                  items: prodProv.products.map((p) {
+                    return DropdownMenuItem(
+                      value: p.id,
+                      child: Text(
+                        '${p.name} (${p.farmName})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) => setState(() => _selectedProductId = val),
+                  validator: (value) =>
+                      value == null ? 'Vui lòng chọn sản phẩm' : null,
+                ),
               const SizedBox(height: 18),
               _buildImagePicker(
-                _selectedProductId == null
+                _createNewProduct || _selectedProductId == null
                     ? null
                     : prodProv.getProductById(_selectedProductId!)?.imageUrl,
               ),

@@ -61,6 +61,22 @@ class FirebaseService {
     });
   }
 
+  static Future<void> syncNewProductAndBatch(
+    ProductModel product,
+    BatchModel batch,
+  ) async {
+    if (!_isInitialized) throw StateError('Firebase chưa sẵn sàng.');
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || product.createdBy != uid || batch.createdBy != uid) {
+      throw StateError('Vui lòng đăng nhập lại bằng tài khoản nông hộ.');
+    }
+    final db = FirebaseFirestore.instance;
+    final write = db.batch();
+    write.set(db.collection('products').doc(product.id), product.toMap());
+    write.set(db.collection('batches').doc(batch.id), batch.toMap());
+    await write.commit();
+  }
+
   /// Uploads a product image from a local asset or external URL to Firebase Storage.
   /// Returns the permanent Firebase download URL, or null if the upload fails.
   static Future<String?> uploadProductImage({
@@ -179,5 +195,4 @@ class FirebaseService {
       return false;
     }
   }
-
 }
