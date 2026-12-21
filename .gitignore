@@ -35,6 +35,7 @@ migrate_working_dir/
 /backend/node_modules/
 /backend/.env*
 /backend/.vercel/
+/.firebase/
 
 # Symbolication related
 app.*.symbols

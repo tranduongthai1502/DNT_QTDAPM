@@ -28,7 +28,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   late TextEditingController _addressController;
   late TextEditingController _noteController;
 
-  PaymentMethod _selectedPayment = PaymentMethod.vietqr;
+  PaymentMethod _selectedPayment = VietQRGenerator.isConfigured
+      ? PaymentMethod.vietqr
+      : PaymentMethod.cod;
   String _selectedLogistics = 'AhaMove Xe Lạnh Chuẩn 18°C';
   bool _isSubmitting = false;
   String? _requestId;
@@ -296,6 +298,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         title: 'Phương thức thanh toán',
         child: Column(
           children: [
+            if (!VietQRGenerator.isConfigured)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Chưa cấu hình tài khoản nhận VietQR. Bạn vẫn có thể đặt hàng bằng COD.',
+                  style: TextStyle(
+                    color: AppColors.warning,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             RadioListTile<PaymentMethod>(
               contentPadding: EdgeInsets.zero,
               value: PaymentMethod.vietqr,
@@ -316,14 +330,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ),
                 ],
               ),
-              subtitle: const Text(
-                'Tạo mã QR đúng số tiền; quản trị viên đối soát giao dịch ngân hàng',
-                style: TextStyle(
+              subtitle: Text(
+                VietQRGenerator.isConfigured
+                    ? 'Tạo mã QR đúng số tiền; quản trị viên đối soát giao dịch ngân hàng'
+                    : 'Chưa khả dụng cho tới khi cấu hình tài khoản nhận tiền',
+                style: const TextStyle(
                   fontSize: 11.5,
                   color: AppColors.textSecondary,
                 ),
               ),
-              onChanged: (val) => setState(() => _selectedPayment = val!),
+              onChanged: VietQRGenerator.isConfigured
+                  ? (val) => setState(() => _selectedPayment = val!)
+                  : null,
             ),
             const Divider(height: 1, color: AppColors.divider),
             RadioListTile<PaymentMethod>(
