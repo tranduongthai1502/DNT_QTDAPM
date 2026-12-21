@@ -51,7 +51,7 @@ Dự án được thiết kế đồng bộ 100% giữa hai góc nhìn:
 2. **Danh mục & Hồ sơ nông sản sạch:** Quản lý sản phẩm với hình ảnh chất lượng cao, chứng nhận VietGAP, GlobalGAP, Organic USDA, OCOP 4 sao, vùng trồng và số lượng tồn kho.
 3. **Giỏ hàng & Quản lý phiên mua sắm:** Đồng bộ dữ liệu, tự động tính phí vận chuyển, miễn phí ship cho đơn >300.000đ, chiết khấu đơn lớn >400.000đ.
 4. **Máy trạng thái đơn hàng (State Machine Pattern):** Quản lý vòng đời đơn qua 5 trạng thái: `Chờ xác nhận → Đã duyệt → Đang đóng gói → Đang giao → Đã giao / Hủy`.
-5. **Thanh toán VietQR Napas 247 & COD:** Tự động sinh mã VietQR động chuẩn ngân hàng Việt Nam (MBBank, STK, số tiền chính xác, nội dung `FF <mã_đơn>`) kèm hộp thoại đối soát mô phỏng.
+5. **Thanh toán VietQR Napas 247 & COD:** Tạo mã chuyển khoản cho tài khoản ngân hàng đã cấu hình, đúng số tiền và nội dung `FF <mã_đơn>`. Quản trị viên đối soát và xác nhận thanh toán thủ công.
 6. **Quản lý Hộ sản xuất & Nguồn cung:** Quản lý hồ sơ trang trại, diện tích canh tác (ha), giấy chứng nhận VietGAP, sản lượng cam kết và nhật ký mùa vụ.
 7. **Quản lý Kho & Lô hàng (Batch/Lot):** Quản lý tồn kho theo lô, cảnh báo tự động khi chạm ngưỡng tồn kho tối thiểu (<45 sản phẩm).
 8. **Điều phối Vận chuyển chuyên dụng:** Quản lý mã vận đơn (Tracking Code), nhiệt độ xe lạnh bảo quản nông sản 18°C - 22°C (AhaMove, Giao Hàng Nhanh, Viettel Post).
@@ -96,6 +96,32 @@ flutter pub get
 ```bash
 flutter run -d chrome
 ```
+
+### Cấu hình tài khoản nhận VietQR
+
+VietQR dùng ba giá trị trong bản build Flutter web, không lấy từ biến môi trường của backend Vercel:
+
+| Tên | Giá trị cần nhập |
+| --- | --- |
+| `VIETQR_BANK_ID` | Mã BIN 6 chữ số của ngân hàng nhận tiền. Tra tại https://www.vietqr.io/api-bank. |
+| `VIETQR_ACCOUNT_NUMBER` | Số tài khoản nhận tiền tại ngân hàng đó. |
+| `VIETQR_ACCOUNT_NAME` | Tên chủ tài khoản đúng theo ngân hàng, nên viết hoa không dấu. |
+
+Sao chép `vietqr.local.json.example` thành `vietqr.local.json`, sau đó điền ba giá trị trên trong tệp mới. Tệp `vietqr.local.json` đã được Git bỏ qua. Không nhập dấu ngoặc kép vào bên trong giá trị số tài khoản.
+
+```bash
+cp vietqr.local.json.example vietqr.local.json
+flutter run -d chrome --dart-define-from-file=vietqr.local.json
+```
+
+Để cập nhật trang Firebase Hosting sau khi đã kiểm tra đúng tài khoản nhận:
+
+```bash
+flutter build web --dart-define-from-file=vietqr.local.json
+firebase deploy --only hosting --project dnt-q-90cae
+```
+
+Trước khi nhận đơn thật, dùng ứng dụng ngân hàng quét mã trên một đơn thử và đối chiếu **ngân hàng, tên người nhận, số tài khoản, số tiền, nội dung chuyển khoản**. QR chỉ tạo thông tin chuyển khoản; ứng dụng chưa tự xác nhận tiền đã vào tài khoản. Chỉ quản trị viên mới đánh dấu đơn đã thanh toán sau khi đối soát.
 
 ### 4. Chạy ứng dụng trên Máy tính macOS (Desktop)
 ```bash

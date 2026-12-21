@@ -1,0 +1,6 @@
+{
+  "OTP_API_BASE_URL": "https://dntqtdapm-backend.vercel.app/api",
+  "VIETQR_BANK_ID": "",
+  "VIETQR_ACCOUNT_NUMBER": "",
+  "VIETQR_ACCOUNT_NAME": ""
+}
