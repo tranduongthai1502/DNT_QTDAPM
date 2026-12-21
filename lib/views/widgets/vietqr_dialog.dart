@@ -157,6 +157,8 @@ class VietQRDialog extends StatelessWidget {
                           : Image.network(
                               vietQrImgUrl,
                               fit: BoxFit.contain,
+                              webHtmlElementStrategy:
+                                  WebHtmlElementStrategy.prefer,
                               errorBuilder: (context, error, stackTrace) {
                                 return const Center(
                                   child: Text(
@@ -241,7 +243,7 @@ class VietQRDialog extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'FF $orderId',
+                          VietQRGenerator.getTransferContent(orderId),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
