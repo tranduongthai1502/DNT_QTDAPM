@@ -483,20 +483,22 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     required IconData icon,
     required String title,
     required Widget child,
-  }) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
+  }) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.softBorder),
+      side: const BorderSide(color: AppColors.softBorder),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildCardHeader(icon, title),
-        const SizedBox(height: 14),
-        child,
-      ],
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCardHeader(icon, title),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
     ),
   );
 
