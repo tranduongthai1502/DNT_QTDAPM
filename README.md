@@ -226,3 +226,11 @@ Có thể tạo bốn tài khoản Firebase Auth đã xác minh sẵn để th�
    ```
 
 3. Script in bốn email và mật khẩu mạnh, khác nhau; lưu lại ở nơi riêng tư. Chỉ khi script báo `Đã tạo 4 tài khoản thử nghiệm trong Firebase` thì các thông tin đó mới đăng nhập được. Xóa các tài khoản thử nghiệm khỏi Firebase Authentication và collection `users` sau khi kiểm thử xong.
+
+### Kiểm tra kho vận và chat đơn hàng
+
+- Đăng ký vai trò **Nhà cung cấp (Kho vận)** bằng email thật, nhập OTP. Tài khoản ở màn hình chờ phê duyệt và chưa có quyền kho vận.
+- Đăng nhập tài khoản admin đã được cấp. Trong **Người dùng & Phân quyền**, tìm tài khoản kho vận vừa xác minh, mở menu ba chấm và chọn **Phê duyệt nhân sự**. Tài khoản kho vận sẽ tự chuyển vào màn hình quản lý khi được duyệt.
+- Mở hai phiên trình duyệt riêng biệt: khách hàng vào **Lịch sử đơn hàng → Chat với nhà cung cấp**; kho vận vào **Đơn hàng → Trả lời khách hàng** của cùng mã đơn. Gửi tin nhắn từ mỗi phía và kiểm tra phía còn lại nhận được.
+- Nếu chat báo `permission-denied`, kiểm tra Firestore rules đã triển khai, `users/{uid}` của khách có `role: customer`, tài khoản kho vận có `role: supplier`, `emailVerified: true`, `staffApproved: true`, và `orders/{orderId}.userId` là UID khách.
+- Nền bản đồ cần truy cập được `tile.openstreetmap.org`. Điểm kho, xe và địa chỉ hiện là vị trí minh họa; muốn theo dõi xe thực tế phải tích hợp dữ liệu vị trí từ đơn vị vận chuyển hoặc ứng dụng tài xế.

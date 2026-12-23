@@ -138,7 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               spacing: 8,
               runSpacing: 8,
               children: UserRole.values
-                  .where((role) => role == UserRole.customer || role == UserRole.farmer)
+                  .where((role) => role != UserRole.admin)
                   .map((role) {
                     final selected = role == _selectedRole;
                     return SizedBox(
@@ -213,6 +213,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   })
                   .toList(),
             ),
+            if (_selectedRole == UserRole.supplier) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Tài khoản kho vận cần xác minh email và được quản trị viên phê duyệt trước khi sử dụng.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              ),
+            ],
             const SizedBox(height: 16),
             TextFormField(
               controller: _nameCtrl,

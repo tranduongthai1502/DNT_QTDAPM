@@ -8,7 +8,7 @@ import '../models/user_model.dart';
 import '../services/firebase_service.dart';
 import '../services/otp_email_service.dart';
 
-enum AuthStatus { loading, signedOut, verifying, signedIn }
+enum AuthStatus { loading, signedOut, verifying, awaitingApproval, signedIn }
 
 class AuthProvider extends ChangeNotifier {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
@@ -101,12 +101,6 @@ class AuthProvider extends ChangeNotifier {
       (r) => r.name == profile['role']?.toString(),
       orElse: () => UserRole.customer,
     );
-    if ((role == UserRole.admin || role == UserRole.supplier) &&
-        profile['staffApproved'] != true) {
-      throw const AuthFlowException(
-        'Tài khoản nhân sự chưa được quản trị hệ thống phê duyệt.',
-      );
-    }
     if (profile['emailVerified'] != true) {
       _currentUser = null;
       _pendingEmail = user.email;
@@ -114,6 +108,12 @@ class AuthProvider extends ChangeNotifier {
       _pendingRole = role;
       _pendingFarmName = profile['farmName']?.toString();
       _status = AuthStatus.verifying;
+    } else if ((role == UserRole.admin || role == UserRole.supplier) &&
+        profile['staffApproved'] != true) {
+      _currentUser = null;
+      _pendingEmail = user.email;
+      _pendingRole = role;
+      _status = AuthStatus.awaitingApproval;
     } else {
       _currentUser = UserModel(
         id: user.uid,
@@ -154,9 +154,9 @@ class AuthProvider extends ChangeNotifier {
     String? farmName,
   }) async {
     _requireFirebase();
-    if (role == UserRole.admin || role == UserRole.supplier) {
+    if (role == UserRole.admin) {
       throw const AuthFlowException(
-        'Tài khoản nhà cung cấp và quản trị viên do quản trị hệ thống cấp.',
+        'Tài khoản quản trị viên do quản trị hệ thống cấp.',
       );
     }
     final credential = await FirebaseAuth.instance

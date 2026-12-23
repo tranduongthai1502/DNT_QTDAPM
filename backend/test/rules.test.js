@@ -5,7 +5,7 @@ const path = require('node:path');
 const {before, beforeEach, after, test} = require('node:test');
 const {initializeTestEnvironment, assertFails, assertSucceeds} =
   require('@firebase/rules-unit-testing');
-const {doc, collection, setDoc, getDoc, getDocs, query, where, updateDoc} =
+const {doc, collection, setDoc, getDoc, getDocs, query, where, orderBy, updateDoc} =
   require('firebase/firestore');
 const {ref, uploadBytes} = require('firebase/storage');
 
@@ -131,7 +131,9 @@ test('chat messages are visible only to the order participants', {skip: !enabled
   const supplier = env.authenticatedContext('supplier-a').firestore();
   const message = doc(owner, 'chats', 'o1', 'messages', 'm1');
   await assertSucceeds(setDoc(message, {text: 'Xin chào', sender: 'customer', createdAt: new Date()}));
+  await assertSucceeds(getDocs(query(collection(owner, 'chats', 'o1', 'messages'), orderBy('createdAt'))));
   await assertSucceeds(getDoc(doc(supplier, 'chats', 'o1', 'messages', 'm1')));
+  await assertSucceeds(getDocs(query(collection(supplier, 'chats', 'o1', 'messages'), orderBy('createdAt'))));
   await assertSucceeds(setDoc(doc(supplier, 'chats', 'o1', 'messages', 'm-reply'),
     {text: 'Tôi có thể hỗ trợ', sender: 'supplier', createdAt: new Date()}));
   await assertFails(setDoc(doc(owner, 'chats', 'o1', 'messages', 'm-spoof'),

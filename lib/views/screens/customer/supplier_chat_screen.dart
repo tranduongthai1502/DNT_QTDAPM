@@ -110,7 +110,19 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
           .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(child: Text('Không tải được tin nhắn.'));
+          final error = snapshot.error;
+          final code = error is FirebaseException ? error.code : 'unknown';
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                code == 'permission-denied'
+                    ? 'Không có quyền xem tin nhắn đơn ${widget.order.id}. Kiểm tra tài khoản đang đăng nhập và quy tắc Firestore đã triển khai.'
+                    : 'Không tải được tin nhắn (mã lỗi: $code). Vui lòng kiểm tra kết nối rồi thử lại.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -221,12 +233,11 @@ class _SupplierChatScreenState extends State<SupplierChatScreen> {
             'createdAt': FieldValue.serverTimestamp(),
           });
       _controller.clear();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
+        final code = error is FirebaseException ? error.code : 'unknown';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Không gửi được tin nhắn. Vui lòng thử lại.'),
-          ),
+          SnackBar(content: Text('Không gửi được tin nhắn (mã lỗi: $code).')),
         );
       }
     } finally {

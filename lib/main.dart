@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'core/constants/app_theme.dart';
 import 'models/user_model.dart';
 import 'providers/auth_provider.dart';
@@ -11,6 +12,7 @@ import 'services/firebase_service.dart';
 import 'views/screens/admin/admin_dashboard_screen.dart';
 import 'views/screens/auth/login_screen.dart';
 import 'views/screens/auth/otp_verification_screen.dart';
+import 'views/screens/auth/pending_approval_screen.dart';
 import 'views/screens/customer/customer_home_screen.dart';
 import 'views/screens/farmer/farmer_dashboard_screen.dart';
 import 'views/screens/supplier/supplier_inventory_screen.dart';
@@ -38,7 +40,10 @@ class FreshFarmApp extends StatelessWidget {
           create: (_) => OrderProvider(),
           update: (_, auth, orders) {
             final provider = orders ?? OrderProvider();
-            provider.bindUser(auth.currentUser?.id, auth.currentUser?.role.name);
+            provider.bindUser(
+              auth.currentUser?.id,
+              auth.currentUser?.role.name,
+            );
             return provider;
           },
         ),
@@ -79,6 +84,8 @@ class RoleBasedMainScreen extends StatelessWidget {
         return const LoginScreen();
       case AuthStatus.verifying:
         return const OtpVerificationScreen();
+      case AuthStatus.awaitingApproval:
+        return const PendingApprovalScreen();
       case AuthStatus.signedIn:
         // Dynamic screen switching based on authenticated user's role
         switch (auth.activeRole) {

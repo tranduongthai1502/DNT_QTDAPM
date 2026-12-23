@@ -13,7 +13,9 @@ const auth = getAuth();
 const ttlMs = 5 * 60 * 1000;
 const cooldownMs = 60 * 1000;
 const maxAttempts = 5;
-const validRoles = new Set(['customer', 'farmer']);
+// Supplier applicants verify their email first, then wait for an admin to
+// approve staff access. Admin accounts are never self-registered.
+const validRoles = new Set(['customer', 'farmer', 'supplier']);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function fail(status, message) {
@@ -191,7 +193,8 @@ exports.sendRegistrationOtp = handler(async (req) => {
     await ref.create({
       id: user.uid, email: user.email, emailLower: user.email.toLowerCase(),
       name, role, farmName: role === 'farmer' ? farmName : '',
-      phone: '', emailVerified: false, createdAtMs: Date.now(),
+      phone: '', emailVerified: false, staffApproved: false,
+      createdAtMs: Date.now(),
     });
   } else if (!validRoles.has(role)) {
     fail(403, 'Vai trò tài khoản không hợp lệ.');

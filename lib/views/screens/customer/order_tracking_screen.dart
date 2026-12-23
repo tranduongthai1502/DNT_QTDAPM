@@ -69,6 +69,7 @@ class OrderTrackingScreen extends StatelessWidget {
               ],
             ),
             child: _LeafletMap(
+              key: ValueKey('${order.id}-${order.status.name}'),
               warehouse: _warehouse,
               driver: driver,
               destination: _destination,
@@ -207,6 +208,7 @@ class _LeafletMap extends StatefulWidget {
   final String orderId;
 
   const _LeafletMap({
+    super.key,
     required this.warehouse,
     required this.driver,
     required this.destination,
@@ -227,114 +229,18 @@ class _LeafletMapState extends State<_LeafletMap> {
     _viewId = 'leaflet-${widget.orderId}-${identityHashCode(this)}';
   }
 
-  String _buildLeafletHtml() {
-    final wLat = widget.warehouse.latitude;
-    final wLng = widget.warehouse.longitude;
-    final dLat = widget.driver.latitude;
-    final dLng = widget.driver.longitude;
-    final dstLat = widget.destination.latitude;
-    final dstLng = widget.destination.longitude;
-    // Center map between driver and destination
-    final cLat = (dLat + dstLat) / 2;
-    final cLng = (dLng + dstLng) / 2;
-
-    const driverLabel = 'Vị trí xe minh họa';
-
-    return '''<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="stylesheet"
-        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        crossorigin=""/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          crossorigin=""></script>
-  <style>
-    * { margin:0; padding:0; box-sizing:border-box; }
-    html, body, #map { width:100%; height:100%; font-family:sans-serif; }
-    .lf-icon {
-      display:flex; align-items:center; justify-content:center;
-      border-radius:50%; border:3px solid #fff;
-      box-shadow:0 2px 8px rgba(0,0,0,.35);
-      font-size:16px; color:#fff;
-    }
-    .lf-label {
-      background:#fff; border-radius:6px; padding:3px 7px;
-      font-size:11px; font-weight:700; white-space:nowrap;
-      box-shadow:0 1px 4px rgba(0,0,0,.2);
-      margin-top:3px; text-align:center;
-    }
-  </style>
-</head>
-<body>
-<div id="map"></div>
-<script>
-  var map = L.map('map', {
-    zoomControl: true,
-    attributionControl: true
-  }).setView([$cLat, $cLng], 14);
-
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19,
-    crossOrigin: true
-  }).addTo(map);
-
-  // ── Helper: custom div icon ──────────────────────────────────────────
-  function mkIcon(emoji, bg, size) {
-    size = size || 36;
-    return L.divIcon({
-      className: '',
-      iconSize:   [size, size],
-      iconAnchor: [size/2, size/2],
-      html: '<div class="lf-icon" style="width:'+size+'px;height:'+size+'px;background:'+bg+'">'+emoji+'</div>'
-    });
-  }
-
-  function mkLabel(text, color) {
-    return L.divIcon({
-      className: '',
-      iconSize:   [120, 50],
-      iconAnchor: [60, -4],
-      html: '<div class="lf-label" style="color:'+color+'">'+text+'</div>'
-    });
-  }
-
-  // ── Warehouse ────────────────────────────────────────────────────────
-  L.marker([$wLat, $wLng], { icon: mkIcon('📦','#1B5E20') })
-   .addTo(map).bindPopup('<b>Kho minh họa</b>');
-  L.marker([$wLat, $wLng], { icon: mkLabel('Kho minh họa','#1B5E20'), zIndexOffset:-100 })
-   .addTo(map);
-
-  // ── Driver ───────────────────────────────────────────────────────────
-  L.marker([$dLat, $dLng], { icon: mkIcon('🚚','#F57F17'), zIndexOffset:1000 })
-   .addTo(map).bindPopup('<b>$driverLabel</b>');
-  L.marker([$dLat, $dLng], { icon: mkLabel('$driverLabel','#E65100'), zIndexOffset:900 })
-   .addTo(map);
-
-  // ── Destination ──────────────────────────────────────────────────────
-  L.marker([$dstLat, $dstLng], { icon: mkIcon('🏠','#1565C0') })
-   .addTo(map).bindPopup('<b>Địa chỉ minh họa</b>');
-  L.marker([$dstLat, $dstLng], { icon: mkLabel('Địa chỉ minh họa','#1565C0'), zIndexOffset:-100 })
-   .addTo(map);
-
-  // ── Route polyline ───────────────────────────────────────────────────
-  L.polyline(
-    [[$wLat,$wLng], [$dLat,$dLng], [$dstLat,$dstLng]],
-    { color:'#2E7D32', weight:5, opacity:.9,
-      dashArray: null, lineCap:'round', lineJoin:'round' }
-  ).addTo(map);
-
-  // Fit all markers in view with padding
-  var bounds = L.latLngBounds(
-    [[$wLat,$wLng], [$dLat,$dLng], [$dstLat,$dstLng]]
-  );
-  map.fitBounds(bounds, { padding:[40,40] });
-</script>
-</body>
-</html>''';
-  }
+  Uri _mapUrl() => Uri.base
+      .resolve('/tracking_map.html')
+      .replace(
+        queryParameters: {
+          'warehouseLat': '${widget.warehouse.latitude}',
+          'warehouseLng': '${widget.warehouse.longitude}',
+          'driverLat': '${widget.driver.latitude}',
+          'driverLng': '${widget.driver.longitude}',
+          'destinationLat': '${widget.destination.latitude}',
+          'destinationLng': '${widget.destination.longitude}',
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +308,7 @@ class _LeafletMapState extends State<_LeafletMap> {
     }
     return buildPlatformLeafletMap(
       viewId: _viewId,
-      htmlContent: _buildLeafletHtml(),
+      mapUrl: _mapUrl().toString(),
     );
   }
 }
